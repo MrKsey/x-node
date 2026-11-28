@@ -634,9 +634,23 @@ func TestPeerSupervisorProbesOnFreshInstall(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the supervisor did not search the catalogue on a fresh install")
 	}
-	// The supervisor writes the state file on its way out: the test has to wait
-	// for that write, otherwise the cleanup of the temporary directory races it
-	// and fails with "directory not empty".
+	// The probe runs in its own goroutine and writes the state file after it
+	// returns: wait for it and for the supervisor itself, otherwise the cleanup
+	// of the temporary directory races that write and fails with "directory not
+	// empty".
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		s.mu.Lock()
+		probing := s.probing
+		s.mu.Unlock()
+		if !probing {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the peer probe did not finish")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	cancel()
 	<-done
 }
