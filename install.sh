@@ -241,7 +241,7 @@ Options:
   --no-registration     disable the registration endpoint
   --peers LIST          comma-separated peer URIs; skips the probe
   --skip-peers          keep the peers already present in yggdrasil.conf
-  --peer-count N        public peers to keep connected (default: 3, 1..50)
+  --peer-count N        public peers to keep connected (default: 3, 1..20)
   --no-peer-replace     keep a dead or slow public peer instead of replacing it
   --ipv6 MODE           outbound IPv6: auto (default), prefer or off
   --firewall            install the optional nftables rules
@@ -842,7 +842,7 @@ if [ "$API_PORT" -gt 0 ]; then
         || die "SOCKS5 and API ports must differ (use --api-port 0 to share)"
 fi
 case "$PEER_COUNT" in ''|*[!0-9]*) die "peer count must be a number" ;; esac
-[ "$PEER_COUNT" -ge 1 ] && [ "$PEER_COUNT" -le 50 ] || die "peer count is out of range (1..50)"
+[ "$PEER_COUNT" -ge 1 ] && [ "$PEER_COUNT" -le 20 ] || die "peer count is out of range (1..20)"
 if [ "$YGG_PORT" -gt 0 ]; then
     [ "$YGG_PORT" -ne "$SOCKS_PORT" ] \
         || die "the Yggdrasil peering port must differ from SOCKS5"

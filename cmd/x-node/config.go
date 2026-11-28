@@ -475,6 +475,11 @@ func (c *Config) applyDefaults() {
 	if c.PeerCount == 0 {
 		c.PeerCount = d.PeerCount
 	}
+	// The clients keep at most 20 peers. A server-side list beyond that only
+	// spends CPU and traffic: the exit does not route faster with more links.
+	if c.PeerCount > 20 {
+		c.PeerCount = 20
+	}
 	if c.PeerDeadTimeout == "" {
 		c.PeerDeadTimeout = d.PeerDeadTimeout
 	}
@@ -583,8 +588,8 @@ func (c *Config) validate() error {
 	if _, err := c.peerPort(); err != nil {
 		return err
 	}
-	if c.PeerCount < 1 || c.PeerCount > 50 {
-		return fmt.Errorf("peerCount %d is out of range (1..50)", c.PeerCount)
+	if c.PeerCount < 1 || c.PeerCount > 20 {
+		return fmt.Errorf("peerCount %d is out of range (1..20)", c.PeerCount)
 	}
 	if _, err := c.peerDeadTimeout(); err != nil {
 		return err

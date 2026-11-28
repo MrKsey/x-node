@@ -2281,11 +2281,15 @@ function settingsHtml() {
         <button class="btn primary small save-btn hidden" type="submit">Save</button>
       </header>
       <div class="form-grid">
-        <label class="field"><span>Automatic peers to keep</span><input id="s-peercount" type="number" min="1" max="50" value="${settings.peerCount || 3}"></label>
+        <label class="field"><span>Automatic peers to keep</span><input id="s-peercount" type="number" min="1" max="20" value="${settings.peerCount || 3}"></label>
         <label class="switch"><input type="checkbox" id="s-peerauto" ${settings.peerAutoReplace ? "checked" : ""}><span>Replace dead or slow peers</span></label>
         <label class="field"><span>Country for the peer search</span><input id="s-peercountry" value="${escapeHtml(settings.peerCountry || "")}" placeholder="auto (GeoIP) — or united-states / US"></label>
+        <label class="field"><span>Check interval</span><input id="s-peercheck" value="${escapeHtml(settings.peerCheckInterval || "30s")}" placeholder="30s"></label>
+        <label class="field"><span>Treat a peer as dead after</span><input id="s-peerdead" value="${escapeHtml(settings.peerDeadTimeout || "90s")}" placeholder="90s"></label>
       </div>
       <p class="hint">The supervisor keeps this many public peers connected and swaps a dead or slow one for a better candidate. <strong>Find peers</strong> starts with the servers of this country and always keeps room for the closest foreign ones; the list stays ordered by the measured Yggdrasil time. Leave the country empty to detect it with GeoIP.</p>
+      <p class="hint">3 to 5 peers are enough for a stable exit. Every extra link spends CPU and traffic and rarely makes it faster, so the limit is 20.</p>
+      <p class="hint">Check interval is how often the live links are inspected; treat a peer as dead after is how long a silent link may stay before it is replaced. Both take a duration such as <span class="mono">30s</span> or <span class="mono">2m</span>.</p>
     </form>
 
     <div class="card section">
@@ -2375,7 +2379,7 @@ function settingsPayload(kind) {
     case "ipv6":
       return { ipv6: $("#s-ipv6").value };
     case "peers":
-      return { peerCount: Number($("#s-peercount").value), peerAutoReplace: $("#s-peerauto").checked, peerCountry: $("#s-peercountry").value.trim() };
+      return { peerCount: Number($("#s-peercount").value), peerAutoReplace: $("#s-peerauto").checked, peerCountry: $("#s-peercountry").value.trim(), peerCheckInterval: $("#s-peercheck").value.trim(), peerDeadTimeout: $("#s-peerdead").value.trim() };
     case "dns":
       return {
         dns: {

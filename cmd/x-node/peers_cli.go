@@ -178,8 +178,8 @@ func peersSetCount(args []string) error {
 	}
 	value := strings.TrimSpace(fs.Arg(0))
 	count, err := strconv.Atoi(value)
-	if err != nil || count < 1 || count > 50 {
-		return fmt.Errorf("peer count must be a number between 1 and 50")
+	if err != nil || count < 1 || count > 20 {
+		return fmt.Errorf("peer count must be a number between 1 and 20")
 	}
 	path := configPath(*configFlag)
 	cfg, err := loadConfig(path)

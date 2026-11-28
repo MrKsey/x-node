@@ -55,6 +55,20 @@ type capabilities struct {
 	DNSAddress string `json:"dnsAddress,omitempty"`
 	DNSPort    int    `json:"dnsPort,omitempty"`
 
+	// The Alfis resolver downloads the chain on its first start. Until it is
+	// ready every name it answers fails, so the clients show the progress
+	// instead of calling the resolver "not working".
+	DNSSyncing     bool   `json:"dnsSyncing"`
+	DNSSyncHave    uint64 `json:"dnsSyncHave"`
+	DNSSyncHeight  uint64 `json:"dnsSyncHeight"`
+	DNSSyncPercent int    `json:"dnsSyncPercent"`
+	DNSNodes       int    `json:"dnsNodes"`
+	DNSReady       bool   `json:"dnsReady"`
+	// DNSState names the same state in one word: off, starting (the process is
+	// up but the panel does not answer yet), syncing or ready. An exit from
+	// before 1.7.29 does not send it, and the clients keep the old behaviour.
+	DNSState string `json:"dnsState,omitempty"`
+
 	// IPv6State explains the IPv6 flag: "ok", "none" (no global address),
 	// "broken" (an address the provider does not route) or "off" (disabled in
 	// the settings). An old client ignores it; a new one stops sending IPv6
@@ -233,6 +247,33 @@ func (a *apiServer) handleHealth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// dnsCapsCache keeps the Alfis sync state for the status answer. Every client
+// polls the status API, and the root helper plus the panel must not be asked
+// once per client.
+var dnsCapsCache struct {
+	mu     sync.Mutex
+	at     time.Time
+	status webDNSStatus
+}
+
+const dnsCapsTTL = 10 * time.Second
+
+func cachedDNSStatus(cfg Config) webDNSStatus {
+	dnsCapsCache.mu.Lock()
+	if time.Since(dnsCapsCache.at) < dnsCapsTTL {
+		status := dnsCapsCache.status
+		dnsCapsCache.mu.Unlock()
+		return status
+	}
+	dnsCapsCache.mu.Unlock()
+	status := dnsStatusForCLI(cfg)
+	dnsCapsCache.mu.Lock()
+	dnsCapsCache.at = time.Now()
+	dnsCapsCache.status = status
+	dnsCapsCache.mu.Unlock()
+	return status
+}
+
 func (a *apiServer) capabilities() capabilities {
 	caps := capabilities{
 		UDP:          a.config().UDPEnabled,
@@ -241,6 +282,28 @@ func (a *apiServer) capabilities() capabilities {
 		DNS:          a.config().DNS.Enabled,
 		DNSAddress:   a.config().dnsServerAddress(),
 		DNSPort:      a.config().dnsServerPort(),
+	}
+	// The sync counters come from the Alfis panel. A node without DNS, or a
+	// helper that is not running, simply reports zeros: the clients treat a
+	// resolver that is not ready as "starting" and retry the DNS check.
+	if caps.DNS {
+		status := cachedDNSStatus(a.config())
+		caps.DNSSyncing = status.Syncing
+		caps.DNSSyncHave = status.SyncHave
+		caps.DNSSyncHeight = status.SyncHeight
+		caps.DNSSyncPercent = status.SyncPercent
+		caps.DNSNodes = status.Nodes
+		caps.DNSReady = status.WebReady
+		switch {
+		case !status.Enabled:
+			caps.DNSState = "off"
+		case !status.Running, !status.WebReady:
+			caps.DNSState = "starting"
+		case status.Syncing, status.SyncPercent < 100:
+			caps.DNSState = "syncing"
+		default:
+			caps.DNSState = "ready"
+		}
 	}
 	// IPv6 is a property of the host, not of the build: the exit may have an
 	// address the provider does not route, or no address at all. Reporting a

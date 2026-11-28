@@ -1310,6 +1310,8 @@ type webSettingsView struct {
 	PeerCount          int           `json:"peerCount"`
 	PeerAutoReplace    bool          `json:"peerAutoReplace"`
 	PeerCountry        string        `json:"peerCountry"`
+	PeerCheckInterval  string        `json:"peerCheckInterval"`
+	PeerDeadTimeout    string        `json:"peerDeadTimeout"`
 	Quotas             QuotaDefaults `json:"quotas"`
 	Usage              UsageConfig   `json:"usage"`
 	Web                WebConfig     `json:"web"`
@@ -1344,6 +1346,8 @@ func (w *webServer) handleSettingsGet(rw http.ResponseWriter, r *http.Request) {
 		PeerCount:          cfg.PeerCount,
 		PeerAutoReplace:    cfg.PeerAutoReplace,
 		PeerCountry:        cfg.PeerCountry,
+		PeerCheckInterval:  cfg.PeerCheckInterval,
+		PeerDeadTimeout:    cfg.PeerDeadTimeout,
 		Quotas:             cfg.Quotas,
 		Usage:              cfg.Usage,
 		Web:                cfg.Web,
@@ -1376,6 +1380,8 @@ type settingsPatch struct {
 	PeerCount          *int           `json:"peerCount"`
 	PeerAutoReplace    *bool          `json:"peerAutoReplace"`
 	PeerCountry        *string        `json:"peerCountry"`
+	PeerCheckInterval  *string        `json:"peerCheckInterval"`
+	PeerDeadTimeout    *string        `json:"peerDeadTimeout"`
 	Quotas             *QuotaDefaults `json:"quotas"`
 	Usage              *UsageConfig   `json:"usage"`
 	Web                *webPatch      `json:"web"`
@@ -1479,6 +1485,12 @@ func (w *webServer) handleSettingsPut(rw http.ResponseWriter, r *http.Request) {
 			return
 		}
 		next.PeerCountry = value
+	}
+	if patch.PeerCheckInterval != nil {
+		next.PeerCheckInterval = strings.TrimSpace(*patch.PeerCheckInterval)
+	}
+	if patch.PeerDeadTimeout != nil {
+		next.PeerDeadTimeout = strings.TrimSpace(*patch.PeerDeadTimeout)
 	}
 	if patch.Quotas != nil {
 		next.Quotas = *patch.Quotas
@@ -1718,9 +1730,11 @@ func (w *webServer) peerCandidates(manual []string) []probeResult {
 }
 
 type peersPatch struct {
-	Count       *int  `json:"count"`
-	AutoReplace *bool `json:"autoReplace"`
-	Refresh     bool  `json:"refresh"`
+	Count         *int    `json:"count"`
+	AutoReplace   *bool   `json:"autoReplace"`
+	CheckInterval *string `json:"checkInterval"`
+	DeadTimeout   *string `json:"deadTimeout"`
+	Refresh       bool    `json:"refresh"`
 }
 
 func (w *webServer) handlePeersUpdate(rw http.ResponseWriter, r *http.Request) {
@@ -1733,14 +1747,25 @@ func (w *webServer) handlePeersUpdate(rw http.ResponseWriter, r *http.Request) {
 	}
 	next := cfg
 	if patch.Count != nil {
-		if *patch.Count < 1 || *patch.Count > 50 {
-			writeJSON(rw, http.StatusBadRequest, errorResponse{Error: "bad_count", Message: "peer count is 1..50"})
+		if *patch.Count < 1 || *patch.Count > 20 {
+			writeJSON(rw, http.StatusBadRequest, errorResponse{Error: "bad_count", Message: "peer count is 1..20"})
 			return
 		}
 		next.PeerCount = *patch.Count
 	}
 	if patch.AutoReplace != nil {
 		next.PeerAutoReplace = *patch.AutoReplace
+	}
+	if patch.CheckInterval != nil {
+		next.PeerCheckInterval = strings.TrimSpace(*patch.CheckInterval)
+	}
+	if patch.DeadTimeout != nil {
+		next.PeerDeadTimeout = strings.TrimSpace(*patch.DeadTimeout)
+	}
+	next.applyDefaults()
+	if err := next.validate(); err != nil {
+		writeJSON(rw, http.StatusBadRequest, errorResponse{Error: "bad_settings", Message: err.Error()})
+		return
 	}
 	if err := saveSettingsOverlay(next); err != nil {
 		writeJSON(rw, http.StatusInternalServerError, errorResponse{Error: "save_failed", Message: err.Error()})

@@ -4,6 +4,17 @@ All notable changes to X-Node are documented here. The format is based on [Keep 
 
 The release workflow publishes the section of the tag as the GitHub release body, so every release has a short human-readable summary of what changed. Keep each bullet on a single line: GitHub turns every newline in a release body into a hard break, so a wrapped bullet would render as a narrow column instead of using the full width.
 
+## [1.7.30] — 2026-11-28
+
+### Added
+
+- **The peer form sets the health window.** Settings → Public peers carries Check interval and Dead peer timeout next to the list, the API accepts `checkInterval` and `deadTimeout` with the list itself, and the settings endpoint returns both, so the dashboard shows the stored values instead of the defaults.
+- **The exit status names the chain download.** The exit API reports `dnsState`, `dnsSyncPercent`, `dnsSyncHave`, `dnsSyncHeight` and `dnsNodes`, so a client can show how far the Alfis resolver has got with the chain instead of calling a syncing resolver dead.
+
+### Changed
+
+- **The peer list is capped at twenty.** A larger value is clamped on load and refused with "1..20" by the settings form, the peers endpoint and the installer, and the dashboard says that three to five peers are enough for a healthy tree.
+
 ## [1.7.29] — 2026-11-26
 
 ### Fixed
