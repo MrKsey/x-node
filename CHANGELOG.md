@@ -4,6 +4,17 @@ All notable changes to X-Node are documented here. The format is based on [Keep 
 
 The release workflow publishes the section of the tag as the GitHub release body, so every release has a short human-readable summary of what changed. Keep each bullet on a single line: GitHub turns every newline in a release body into a hard break, so a wrapped bullet would render as a narrow column instead of using the full width.
 
+## [1.7.33] — 2026-11-28
+
+### Fixed
+
+- **The clients see the chain download again.** The readiness probe made the status answer "ready" as soon as the resolver replied, and a resolver answers ordinary names through its forwarders while the chain is still loading, so the progress line disappeared from both Y-Node clients. The state follows the panel again: syncing with the percentage while the chain grows, ready once the rounded percentage reaches 99.
+- **The installer prints the dashboard once.** The web line is gone from the reference list and lives only in the final framed block with the password and the credentials path.
+
+### Changed
+
+- **Check interval and the dead-peer timeout have the width of the peer count field.** Both are ordinary columns of the settings grid now, next to "Automatic peers to keep", instead of a half-width pair.
+
 ## [1.7.32] — 2026-11-28
 
 ### Changed

@@ -2181,7 +2181,6 @@ cat <<EOF
   SOCKS5:      [$ADDRESS]:$SOCKS_PORT
   API:         [$ADDRESS]:$API_PORT_EFFECTIVE$([ "$API_PORT" -eq 0 ] && echo " (shared with SOCKS5, /v1/...)" || echo "")
   IPv6:        $IPV6_MODE
-  Web:         $([ "$WEB_ENABLED" -eq 1 ] && echo "$WEB_URL (login $WEB_LOGIN)" || echo "disabled")
   DNS:         $DNS_SUMMARY
   Config:      $EXIT_CONFIG
   State:       $STATE_DIR
@@ -2205,4 +2204,7 @@ if [ "$WEB_ENABLED" -eq 1 ]; then
   ================================================================
 
 EOF
+else
+    echo "  Web:         disabled"
+    echo
 fi

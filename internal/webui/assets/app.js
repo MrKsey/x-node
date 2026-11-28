@@ -2282,12 +2282,10 @@ function settingsHtml() {
       </header>
       <div class="form-grid">
         <label class="field"><span>Automatic peers to keep</span><input id="s-peercount" type="number" min="1" max="20" value="${settings.peerCount || 3}"></label>
+        <label class="field"><span>Check interval</span><input id="s-peercheck" value="${escapeHtml(settings.peerCheckInterval || "30s")}" placeholder="30s"></label>
+        <label class="field"><span>Treat a peer as dead after</span><input id="s-peerdead" value="${escapeHtml(settings.peerDeadTimeout || "90s")}" placeholder="90s"></label>
         <label class="switch"><input type="checkbox" id="s-peerauto" ${settings.peerAutoReplace ? "checked" : ""}><span>Replace dead or slow peers</span></label>
         <label class="field"><span>Country for the peer search</span><input id="s-peercountry" value="${escapeHtml(settings.peerCountry || "")}" placeholder="auto (GeoIP) — or united-states / US"></label>
-        <div class="field-pair full">
-          <label class="field"><span>Check interval</span><input id="s-peercheck" value="${escapeHtml(settings.peerCheckInterval || "30s")}" placeholder="30s"></label>
-          <label class="field"><span>Treat a peer as dead after</span><input id="s-peerdead" value="${escapeHtml(settings.peerDeadTimeout || "90s")}" placeholder="90s"></label>
-        </div>
       </div>
       <p class="hint">The supervisor keeps this many public peers connected and swaps a dead or slow one for a better candidate. <strong>Find peers</strong> starts with the servers of this country and always keeps room for the closest foreign ones; the list stays ordered by the measured Yggdrasil time. Leave the country empty to detect it with GeoIP.</p>
       <p class="hint">3 to 5 peers are enough for a stable exit. Every extra link spends CPU and traffic and rarely makes it faster, so the limit is 20.</p>

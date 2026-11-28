@@ -301,11 +301,6 @@ func (a *apiServer) capabilities() capabilities {
 			caps.DNSState = "starting"
 		case status.WebUI && !status.WebReady:
 			caps.DNSState = "starting"
-		case status.ResolverReady:
-			// The resolver already answers names. The chain counters of the
-			// panel may still read 99%: waiting for them kept every client
-			// showing "loading the chain" on a working resolver.
-			caps.DNSState = "ready"
 		case !status.WebUI:
 			caps.DNSState = "starting"
 		case status.Syncing:
