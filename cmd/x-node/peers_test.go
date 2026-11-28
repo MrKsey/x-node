@@ -623,13 +623,22 @@ func TestPeerSupervisorProbesOnFreshInstall(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go s.run(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.run(ctx)
+	}()
 
 	select {
 	case <-probed:
 	case <-time.After(2 * time.Second):
 		t.Fatal("the supervisor did not search the catalogue on a fresh install")
 	}
+	// The supervisor writes the state file on its way out: the test has to wait
+	// for that write, otherwise the cleanup of the temporary directory races it
+	// and fails with "directory not empty".
+	cancel()
+	<-done
 }
 
 // The search time survives a restart: a complete list with a recent probe must
