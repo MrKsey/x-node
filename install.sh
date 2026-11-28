@@ -2191,9 +2191,12 @@ EOF
 
 # The dashboard is what the operator opens next, so it gets its own block at
 # the very end instead of one line among the reference facts. A reinstall keeps
-# the existing password, so the block then points at the credentials file
-# rather than printing a value the script does not have.
+# the existing password: the block then reads it from the credentials file, so
+# the operator does not have to open the file to sign in.
 if [ "$WEB_ENABLED" -eq 1 ]; then
+    if [ -z "$WEB_PASSWORD" ] && [ -f "$CREDENTIALS_FILE" ]; then
+        WEB_PASSWORD="$(sed -n 's/^Password: //p' "$CREDENTIALS_FILE" | head -n 1)"
+    fi
     cat <<EOF
   ================================================================
   Web:         $WEB_URL (login $WEB_LOGIN)

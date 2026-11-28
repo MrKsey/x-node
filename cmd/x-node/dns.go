@@ -449,6 +449,9 @@ func cmdDNS(args []string) error {
 			fmt.Println("Web UI:      not available in this Alfis build")
 		}
 		fmt.Printf("Service:     %s\n", status.State)
+		if status.Enabled && status.Running {
+			fmt.Printf("Resolver:    %s\n", map[bool]string{true: "answering", false: "not answering yet"}[status.ResolverReady])
+		}
 		if status.Syncing {
 			fmt.Printf("Sync:        %d/%d blocks (%d%%)\n",
 				status.SyncHave, status.SyncHeight, status.SyncPercent)
