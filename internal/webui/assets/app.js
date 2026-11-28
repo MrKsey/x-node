@@ -447,6 +447,10 @@ async function fetchStatus() {
   health.textContent = "online · " + duration(status.uptimeSeconds);
   health.className = "pill ok";
   $("#side-name").textContent = status.name || "";
+  // The tab title names the node, so several open panels are told apart in the
+  // browser's tab strip. It follows the Node name of the settings.
+  const nodeName = (status.name || "").trim();
+  document.title = nodeName ? `X-Node - ${nodeName}` : "X-Node";
   $("#clock").textContent = new Date().toLocaleTimeString();
   if (state.view === "dashboard") {
     await Promise.allSettled([loadPeers(), loadTraffic(), loadSystem()]);
