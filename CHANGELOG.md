@@ -4,6 +4,17 @@ All notable changes to X-Node are documented here. The format is based on [Keep 
 
 The release workflow publishes the section of the tag as the GitHub release body, so every release has a short human-readable summary of what changed. Keep each bullet on a single line: GitHub turns every newline in a release body into a hard break, so a wrapped bullet would render as a narrow column instead of using the full width.
 
+## [1.7.31] — 2026-11-28
+
+### Fixed
+
+- **The exit DNS stops reporting "loading the chain" on a working resolver.** The panel percentage is rounded down, so a chain that was one block behind read 99% and the clients kept the loading line on screen forever; the status now asks the resolver itself with a test query and reports ready as soon as it answers.
+- **The dashboard puts Check interval and the dead-peer timeout on one line.** The two duration fields of Settings → Public peers share a row instead of wrapping on a wide screen.
+
+### Changed
+
+- **The installer ends with the web panel block.** The URL, the login, the password and the path of the credentials file are printed together at the very end, framed apart from the reference list; a reinstall that keeps the old password points at the credentials file instead of printing an empty value.
+
 ## [1.7.30] — 2026-11-28
 
 ### Added

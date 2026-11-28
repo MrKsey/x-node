@@ -297,9 +297,23 @@ func (a *apiServer) capabilities() capabilities {
 		switch {
 		case !status.Enabled:
 			caps.DNSState = "off"
-		case !status.Running, !status.WebReady:
+		case !status.Running:
 			caps.DNSState = "starting"
-		case status.Syncing, status.SyncPercent < 100:
+		case status.WebUI && !status.WebReady:
+			caps.DNSState = "starting"
+		case status.ResolverReady:
+			// The resolver already answers names. The chain counters of the
+			// panel may still read 99%: waiting for them kept every client
+			// showing "loading the chain" on a working resolver.
+			caps.DNSState = "ready"
+		case !status.WebUI:
+			caps.DNSState = "starting"
+		case status.Syncing:
+			caps.DNSState = "syncing"
+		case status.SyncHeight > 0 && status.SyncPercent < 99:
+			// The percentage is rounded down: a chain that is one block behind
+			// reads 99% and would keep every client in "loading" forever. Only
+			// a real gap counts as syncing.
 			caps.DNSState = "syncing"
 		default:
 			caps.DNSState = "ready"

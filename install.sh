@@ -2188,3 +2188,18 @@ cat <<EOF
   Allowlist:   $(x-node allow list -config "$EXIT_CONFIG" 2>/dev/null | tail -n +2 | wc -l) client(s)
 
 EOF
+
+# The dashboard is what the operator opens next, so it gets its own block at
+# the very end instead of one line among the reference facts. A reinstall keeps
+# the existing password, so the block then points at the credentials file
+# rather than printing a value the script does not have.
+if [ "$WEB_ENABLED" -eq 1 ]; then
+    cat <<EOF
+  ================================================================
+  Web:         $WEB_URL (login $WEB_LOGIN)
+  Password:    $([ -n "$WEB_PASSWORD" ] && echo "$WEB_PASSWORD" || echo "see $CREDENTIALS_FILE")
+  Credentials: $CREDENTIALS_FILE
+  ================================================================
+
+EOF
+fi

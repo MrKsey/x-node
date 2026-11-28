@@ -1,10 +1,12 @@
 package main
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -39,8 +41,13 @@ type webDNSStatus struct {
 	SyncHeight  uint64 `json:"syncHeight"`
 	SyncPercent int    `json:"syncPercent"`
 	Nodes       int    `json:"nodes"`
-	Password    string `json:"password,omitempty"`
-	Error       string `json:"error,omitempty"`
+	// ResolverReady is true when the resolver answered a test query. The sync
+	// counters of the panel can stay below 100% while the resolver already
+	// serves names: the last blocks arrive slowly, and a client that waits for
+	// "ready" would keep calling a working resolver "loading" forever.
+	ResolverReady bool   `json:"resolverReady"`
+	Password      string `json:"password,omitempty"`
+	Error         string `json:"error,omitempty"`
 }
 
 // alfisStatus mirrors the part of /api/status the dashboard shows. The panel
@@ -194,6 +201,9 @@ func alfisLogin(client *http.Client, base, password string) (string, bool) {
 // fillAlfisLive adds the panel state to the status: the sync counters and the
 // readiness flag the dashboard uses to enable the panel link.
 func fillAlfisLive(status *webDNSStatus, cfg Config) {
+	if status.Enabled && status.Running {
+		status.ResolverReady = dnsResolverReady(cfg)
+	}
 	if !status.Running || !status.WebUI {
 		return
 	}
@@ -216,6 +226,101 @@ func fillAlfisLive(status *webDNSStatus, cfg Config) {
 		}
 		status.SyncPercent = int(percent)
 	}
+}
+
+// dnsResolverReady asks the resolver itself whether it serves names. The panel
+// counters are not a readiness signal: the last blocks of the chain arrive
+// slowly and the percentage can sit at 99 while every name already resolves.
+// The clients then keep a "loading the chain" line on screen forever.
+func dnsResolverReady(cfg Config) bool {
+	if !cfg.DNS.Enabled {
+		return false
+	}
+	address := dnsResolverTarget(cfg)
+	if address == "" {
+		return false
+	}
+	// The dashboard polls the status every few seconds, and a probe that waits
+	// out its timeout would stall the page. One answer per ten seconds is
+	// enough to notice a resolver that came up.
+	dnsResolverProbe.mu.Lock()
+	if dnsResolverProbe.address == address && time.Since(dnsResolverProbe.at) < 10*time.Second {
+		ready := dnsResolverProbe.ready
+		dnsResolverProbe.mu.Unlock()
+		return ready
+	}
+	dnsResolverProbe.mu.Unlock()
+	ready := probeDNSResolver(address)
+	dnsResolverProbe.mu.Lock()
+	dnsResolverProbe.address = address
+	dnsResolverProbe.at = time.Now()
+	dnsResolverProbe.ready = ready
+	dnsResolverProbe.mu.Unlock()
+	return ready
+}
+
+var dnsResolverProbe struct {
+	mu      sync.Mutex
+	address string
+	at      time.Time
+	ready   bool
+}
+
+func probeDNSResolver(address string) bool {
+	query := dnsTestQuery()
+	conn, err := net.DialTimeout("udp", address, 2*time.Second)
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
+	if _, err := conn.Write(query); err != nil {
+		return false
+	}
+	reply := make([]byte, 512)
+	n, err := conn.Read(reply)
+	if err != nil || n < 12 {
+		return false
+	}
+	// The id and the QR bit prove the message is the answer to this query; the
+	// response code has to be zero, otherwise the resolver is still loading.
+	return binary.BigEndian.Uint16(reply[0:2]) == binary.BigEndian.Uint16(query[0:2]) &&
+		binary.BigEndian.Uint16(reply[2:4])&0x8000 != 0 &&
+		binary.BigEndian.Uint16(reply[2:4])&0x000F == 0
+}
+
+// dnsResolverTarget is the address the resolver listens on. A wildcard
+// listener is reached through loopback, because 0.0.0.0 and :: are not
+// dialable addresses.
+func dnsResolverTarget(cfg Config) string {
+	host, port, err := net.SplitHostPort(cfg.dnsListen())
+	if err != nil {
+		return ""
+	}
+	switch strings.TrimSpace(host) {
+	case "", "0.0.0.0":
+		host = "127.0.0.1"
+	case "::", "[::]":
+		host = "::1"
+	}
+	return net.JoinHostPort(host, port)
+}
+
+// dnsTestQuery builds one A query for example.com.
+func dnsTestQuery() []byte {
+	query := make([]byte, 0, 29)
+	query = binary.BigEndian.AppendUint16(query, 0x4e4f) // transaction id
+	query = binary.BigEndian.AppendUint16(query, 0x0100) // recursion desired
+	query = binary.BigEndian.AppendUint16(query, 1)      // one question
+	query = append(query, 0, 0, 0, 0, 0, 0)
+	for _, label := range []string{"example", "com"} {
+		query = append(query, byte(len(label)))
+		query = append(query, label...)
+	}
+	query = append(query, 0)
+	query = binary.BigEndian.AppendUint16(query, 1) // QTYPE A
+	query = binary.BigEndian.AppendUint16(query, 1) // QCLASS IN
+	return query
 }
 
 // dnsWebFields fills the link and the password only when the installed Alfis
