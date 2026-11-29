@@ -61,6 +61,8 @@ type helperRequest struct {
 	// Enabled is used by dns-sync: true writes the configuration and starts the
 	// unit, false stops and disables it.
 	Enabled *bool `json:"enabled,omitempty"`
+	// Timeout is the peer timeout in seconds for the ygg-patch actions.
+	Timeout *int `json:"timeout,omitempty"`
 }
 
 // requestHelperInstalled reports whether the root helper is running. Without
@@ -268,6 +270,33 @@ func helperDispatch(request helperRequest) (any, error) {
 		return helperDNSSync(*request.Enabled, request.Content)
 	case "upgrade":
 		return helperUpgrade()
+	case "ygg-patch-status":
+		return yggPatchAnswerFor(yggPatchInspect(yggBinaryPath())), nil
+	case "ygg-patch-apply":
+		explicit := 0
+		if request.Timeout != nil {
+			explicit = *request.Timeout
+		}
+		info, err := yggPatchApplyAction(yggConfigPath(), explicit, true, true)
+		if err != nil {
+			return nil, err
+		}
+		return yggPatchAnswerFor(info), nil
+	case "ygg-patch-revert":
+		info, err := yggPatchRevertAction(true, true)
+		if err != nil {
+			return nil, err
+		}
+		return yggPatchAnswerFor(info), nil
+	case "ygg-timeout":
+		if request.Timeout == nil {
+			return nil, errors.New("ygg-timeout needs the timeout field")
+		}
+		info, err := yggTimeoutAction(yggConfigPath(), *request.Timeout, true)
+		if err != nil {
+			return nil, err
+		}
+		return yggPatchAnswerFor(info), nil
 	default:
 		return nil, fmt.Errorf("unknown helper action %q", request.Action)
 	}

@@ -511,6 +511,14 @@ func (w *webServer) serveAPI(rw http.ResponseWriter, r *http.Request, route stri
 		w.handleSystem(rw, r)
 	case route == "peers" && r.Method == http.MethodPost:
 		w.handlePeersUpdate(rw, r)
+	case route == "ygg/patch" && r.Method == http.MethodGet:
+		w.handleYggPatchStatus(rw, r)
+	case route == "ygg/patch" && r.Method == http.MethodPost:
+		w.handleYggPatch(rw, r, helperRequest{Action: "ygg-patch-apply"})
+	case route == "ygg/revert" && r.Method == http.MethodPost:
+		w.handleYggPatch(rw, r, helperRequest{Action: "ygg-patch-revert"})
+	case route == "ygg/timeout" && r.Method == http.MethodPut:
+		w.handleYggTimeout(rw, r)
 	case route == "logs" && r.Method == http.MethodGet:
 		w.handleLogs(rw, r)
 	default:
@@ -1312,6 +1320,7 @@ type webSettingsView struct {
 	PeerCountry        string        `json:"peerCountry"`
 	PeerCheckInterval  string        `json:"peerCheckInterval"`
 	PeerDeadTimeout    string        `json:"peerDeadTimeout"`
+	PeerTimeout        int           `json:"peerTimeout"`
 	Quotas             QuotaDefaults `json:"quotas"`
 	Usage              UsageConfig   `json:"usage"`
 	Web                WebConfig     `json:"web"`
@@ -1348,6 +1357,7 @@ func (w *webServer) handleSettingsGet(rw http.ResponseWriter, r *http.Request) {
 		PeerCountry:        cfg.PeerCountry,
 		PeerCheckInterval:  cfg.PeerCheckInterval,
 		PeerDeadTimeout:    cfg.PeerDeadTimeout,
+		PeerTimeout:        yggPatchEffectiveTimeout(yggConfigPath(), 0),
 		Quotas:             cfg.Quotas,
 		Usage:              cfg.Usage,
 		Web:                cfg.Web,
@@ -1382,6 +1392,7 @@ type settingsPatch struct {
 	PeerCountry        *string        `json:"peerCountry"`
 	PeerCheckInterval  *string        `json:"peerCheckInterval"`
 	PeerDeadTimeout    *string        `json:"peerDeadTimeout"`
+	PeerTimeout        *int           `json:"peerTimeout"`
 	Quotas             *QuotaDefaults `json:"quotas"`
 	Usage              *UsageConfig   `json:"usage"`
 	Web                *webPatch      `json:"web"`
@@ -1491,6 +1502,13 @@ func (w *webServer) handleSettingsPut(rw http.ResponseWriter, r *http.Request) {
 	}
 	if patch.PeerDeadTimeout != nil {
 		next.PeerDeadTimeout = strings.TrimSpace(*patch.PeerDeadTimeout)
+	}
+	// The timeout lives in yggdrasil.conf and in the patched binary, so it is
+	// written through the helper before the settings file is touched.
+	if patch.PeerTimeout != nil {
+		if !w.applyYggTimeout(rw, *patch.PeerTimeout) {
+			return
+		}
 	}
 	if patch.Quotas != nil {
 		next.Quotas = *patch.Quotas
@@ -1699,6 +1717,7 @@ func (w *webServer) handlePeers(rw http.ResponseWriter, r *http.Request) {
 		"candidates":     w.peerCandidates(manualList),
 		"probing":        w.supervisor != nil && w.supervisor.Probing(),
 		"probe":          w.peerProbeProgress(),
+		"patch":          yggPatchStatusCached(yggBinaryPath()),
 	})
 }
 
@@ -1734,6 +1753,7 @@ type peersPatch struct {
 	AutoReplace   *bool   `json:"autoReplace"`
 	CheckInterval *string `json:"checkInterval"`
 	DeadTimeout   *string `json:"deadTimeout"`
+	PeerTimeout   *int    `json:"peerTimeout"`
 	Refresh       bool    `json:"refresh"`
 }
 
@@ -1761,6 +1781,14 @@ func (w *webServer) handlePeersUpdate(rw http.ResponseWriter, r *http.Request) {
 	}
 	if patch.DeadTimeout != nil {
 		next.PeerDeadTimeout = strings.TrimSpace(*patch.DeadTimeout)
+	}
+	// The peer timeout belongs to yggdrasil.conf, not to the X-Node settings:
+	// it is read by the patched binary, so it is written through the helper
+	// that owns /etc and restarts the unit.
+	if patch.PeerTimeout != nil {
+		if !w.applyYggTimeout(rw, *patch.PeerTimeout) {
+			return
+		}
 	}
 	next.applyDefaults()
 	if err := next.validate(); err != nil {

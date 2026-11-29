@@ -109,6 +109,7 @@ Main installer options:
 | `--dns-web-port N` | Alfis web interface port (default `8082`) |
 | `--alfis-version VER` | Download this Alfis version instead of the bundled binary (default: the bundled `0.10.0`) |
 | `--firewall` | Install nftables rules |
+| `--no-ygg-patch` | Leave the Yggdrasil binary stock; by default the installer raises its peer timeout to 10 seconds |
 | `--upgrade` | Upgrade X-Node keeping settings and state |
 | `--yes` | Disable interactive questions |
 
@@ -213,6 +214,10 @@ sudo x-node web password           # change the web interface password
 sudo x-node dns status             # DNS server state
 sudo x-node dns on                 # start the DNS server
 sudo x-node dns off                # stop the DNS server
+sudo x-node ygg-patch status       # is the Yggdrasil peer timeout patched
+sudo x-node ygg-patch apply        # raise the peer timeout in the binary
+sudo x-node ygg-patch timeout 60   # change the timeout of a patched binary
+sudo x-node ygg-patch revert       # put the stock Yggdrasil binary back
 ```
 
 ## Connecting clients

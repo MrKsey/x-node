@@ -195,6 +195,15 @@ SKIP_YGG_CONFIG=0
 YGG_VERSION="${YGG_VERSION:-0.5.15}"
 YGG_DEB=""
 YGG_CONF=""
+# The peer timeout patch is applied by default. Yggdrasil drops a peer link
+# after three seconds of silence, and a phone that is asleep cannot answer that
+# fast, so the exit loses the connection to an idle client. The patch raises the
+# limit to YGG_PEER_TIMEOUT and keeps the original binary in /var/backups.
+YGG_PATCH=1
+YGG_PATCH_SET=0
+YGG_PATCHED=0
+YGG_PATCH_APPLIED=0
+YGG_PEER_TIMEOUT=10
 BIN_DIR=""
 YGGDRASIL_WAS_INSTALLED=0
 YGG_CONF_BACKUP=""
@@ -271,6 +280,13 @@ Options:
   --ygg-version VER     Yggdrasil version to install (default: 0.5.15)
   --ygg-deb PATH        install Yggdrasil from a local .deb instead of GitHub
   --ygg-conf PATH       path to yggdrasil.conf (default: auto-detect)
+  --no-ygg-patch        leave the Yggdrasil binary untouched. By default the
+                        installer raises the peer timeout from 3 to 10 seconds,
+                        so an exit node keeps a sleeping phone connected. The
+                        original binary is kept in /var/backups/yggdrasil.upstream
+                        and the package is held with apt-mark.
+  --ygg-patch           patch the binary again after an earlier --no-ygg-patch
+                        or a revert in the dashboard.
   --bin-dir DIR         directory with x-node and x-node-peerprobe
   --yes                 non-interactive mode
   -h, --help            show this help
@@ -513,6 +529,8 @@ while [ "$#" -gt 0 ]; do
         --ygg-version)    need_value "$@"; YGG_VERSION="$2"; shift 2 ;;
         --ygg-deb)        need_value "$@"; YGG_DEB="$2"; shift 2 ;;
         --ygg-conf)       need_value "$@"; YGG_CONF="$2"; shift 2 ;;
+        --no-ygg-patch)   YGG_PATCH=0; YGG_PATCH_SET=1; shift ;;
+        --ygg-patch)      YGG_PATCH=1; YGG_PATCH_SET=1; shift ;;
         --bin-dir)        need_value "$@"; BIN_DIR="$2"; shift 2 ;;
         --yes)            ASSUME_YES=1; shift ;;
         -h|--help)        usage; exit 0 ;;
@@ -544,13 +562,14 @@ command -v systemctl >/dev/null 2>&1 || die "systemd is required"
 command -v apt-get >/dev/null 2>&1 || die "apt-get is required"
 
 ARCH="$(uname -m)"
-# The upstream Alfis release names the 32-bit hard-float build "armhf", while
-# the X-Node archive and the Go build call it "arm".
+# The upstream Alfis and Yggdrasil releases name the 32-bit hard-float build
+# "armhf", while the X-Node archive and the Go build call it "arm".
 ALFIS_ARCH="$ARCH"
+YGG_ARCH="$ARCH"
 case "$ARCH" in
-    x86_64|amd64)   ARCH=amd64; ALFIS_ARCH=amd64 ;;
-    aarch64|arm64)  ARCH=arm64; ALFIS_ARCH=arm64 ;;
-    armv7l|armv7)   ARCH=arm; ALFIS_ARCH=armhf ;;
+    x86_64|amd64)   ARCH=amd64; ALFIS_ARCH=amd64; YGG_ARCH=amd64 ;;
+    aarch64|arm64)  ARCH=arm64; ALFIS_ARCH=arm64; YGG_ARCH=arm64 ;;
+    armv7l|armv7)   ARCH=arm;   ALFIS_ARCH=armhf; YGG_ARCH=armhf ;;
     *) die "unsupported architecture: $ARCH" ;;
 esac
 
@@ -714,6 +733,17 @@ if [ "$UPGRADE" -eq 1 ]; then
     SKIP_YGG_CONFIG=1
 fi
 
+# A node that was installed with --no-ygg-patch, or whose operator reverted the
+# patch in the dashboard, keeps that choice: the manifest records the state of
+# the binary, so a rerun or an upgrade does not quietly patch it again. Only
+# --ygg-patch turns it back on.
+if [ "$YGG_PATCH_SET" -eq 0 ] && [ -f "$(manifest_path)" ] \
+        && command -v python3 >/dev/null 2>&1; then
+    case "$(manifest_get yggdrasilPatched || true)" in
+        0) YGG_PATCH=0 ;;
+    esac
+fi
+
 # Ask for the name, the ports, the peers and the optional steps before printing
 # the summary. Every question has a default, so pressing Enter keeps the value
 # shown in brackets; a flag skips its question.
@@ -741,6 +771,15 @@ Every question has a default in brackets: press Enter to accept it.
                  replaced.
   --no-peer-replace  keep a dead or slow public peer instead of swapping it for
                  a better one from the public list.
+  --ygg-patch    raise the Yggdrasil peer timeout from 3 to 10 seconds. The
+                 Debian build closes a peer link after three seconds without a
+                 packet, and a phone that turned its screen off cannot answer
+                 that fast, so the exit keeps dropping idle clients. The
+                 original binary is kept in /var/backups/yggdrasil.upstream and
+                 can be restored at any time. On by default, also on --upgrade;
+                 a node that was installed without the patch keeps that choice
+                 until --ygg-patch is given.
+  --no-ygg-patch leave the Yggdrasil binary exactly as the package shipped it.
   --firewall     install the optional nftables rules (a second line of
                  defence around the SOCKS5/API ports).
   --no-invite    do not create the first invite QR code.
@@ -794,6 +833,15 @@ EOF
             n|N|no|NO) PEER_AUTO_REPLACE=0 ;;
         esac
         PEER_AUTO_REPLACE_SET=1
+    fi
+    if [ "$YGG_PATCH_SET" -eq 0 ]; then
+        patch_default="Y/n"
+        [ "$YGG_PATCH" -eq 1 ] || patch_default="y/N"
+        read -r -p "Patch Yggdrasil so sleeping phones stay connected (peer timeout 3 -> 10 s)? [$patch_default]: " answer
+        case "$answer" in
+            n|N|no|NO)    YGG_PATCH=0 ;;
+            y|Y|yes|YES)  YGG_PATCH=1 ;;
+        esac
     fi
     if [ "$FIREWALL_SET" -eq 0 ]; then
         read -r -p "Install the optional nftables rules? [y/N]: " answer
@@ -970,6 +1018,7 @@ X-Node node installer
 
   Name:          $NODE_NAME
   Yggdrasil:     $YGG_VERSION
+  Peer timeout:  $([ "$YGG_PATCH" -eq 1 ] && echo "$YGG_PEER_TIMEOUT s (patched binary)" || echo "3 s (stock binary)")
   Yggdrasil port: $YGG_PORT$([ "$YGG_PORT" -eq 0 ] && echo " (outbound only)" || echo " (incoming peers, $YGG_PROTO)")
 $([ "$YGG_PROTO" = "wss" ] && [ "$YGG_PORT" -gt 0 ] && printf '  WS backend:    127.0.0.1:%s (nginx terminates TLS)\n' "$YGG_WS_PORT")
   Public host:   ${PUBLIC_HOST:-auto-detect}
@@ -1062,7 +1111,7 @@ if [ -z "$current_version" ] || ! dpkg --compare-versions "$current_version" ge 
         [ -f "$YGG_DEB" ] || die "no such file: $YGG_DEB"
         cp "$YGG_DEB" "$deb"
     else
-        url="https://github.com/yggdrasil-network/yggdrasil-go/releases/download/v${YGG_VERSION}/yggdrasil-${YGG_VERSION}-${ARCH}.deb"
+        url="https://github.com/yggdrasil-network/yggdrasil-go/releases/download/v${YGG_VERSION}/yggdrasil-${YGG_VERSION}-${YGG_ARCH}.deb"
         log "Downloading $url"
         curl -fsSL --retry 3 --connect-timeout 15 -o "$deb" "$url"
     fi
@@ -1122,6 +1171,68 @@ install -m 0755 -o root -g root "$BIN_DIR/x-node-peerprobe" /usr/local/bin/x-nod
 LEGACY_PROBE=/usr/local/bin/ygg-peerprobe
 if [ -f "$LEGACY_PROBE" ] && [ "$LEGACY_PROBE" != "/usr/local/bin/x-node-peerprobe" ]; then
     rm -f "$LEGACY_PROBE"
+fi
+
+# The peer timeout patch. The Debian build closes a peer link after three
+# seconds without a packet; a phone whose screen is off is asleep and cannot
+# answer that fast, so the exit drops every idle client and the app has to dial
+# again. x-node raises the limit inside the binary, keeps the original file in
+# /var/backups/yggdrasil.upstream and holds the package, so an apt upgrade does
+# not quietly replace the patched binary with the stock one. The restart is left
+# to the end of the installer, which starts Yggdrasil after the configuration.
+if [ "$YGG_PATCH" -eq 1 ]; then
+    log "Patching Yggdrasil: peer timeout $YGG_PEER_TIMEOUT s"
+    # A node that is already patched keeps the timeout its operator chose in the
+    # dashboard: only a fresh configuration gets the installer's default.
+    ygg_before="$(/usr/local/bin/x-node ygg-patch status -json 2>/dev/null || true)"
+    patch_ok=0
+    if [ -f "$YGG_CONF" ]; then
+        patch_output="$(/usr/local/bin/x-node ygg-patch apply \
+            -ygg-conf "$YGG_CONF" -no-restart 2>&1)" && patch_ok=1
+    else
+        patch_output="$(/usr/local/bin/x-node ygg-patch apply \
+            -ygg-conf "$YGG_CONF" -timeout "$YGG_PEER_TIMEOUT" -no-restart 2>&1)" && patch_ok=1
+    fi
+    if [ "$patch_ok" -eq 1 ]; then
+        printf '%s\n' "$patch_output" | sed 's/^/    /'
+        # A binary that was just patched needs a restart to run the new code:
+        # an upgrade that only replaces the file leaves the old process alive.
+        case "$ygg_before" in
+            *'"patched":true'*) ;;
+            *) YGG_PATCH_APPLIED=1 ;;
+        esac
+    else
+        # A newer Yggdrasil, a foreign build or an unknown architecture: the
+        # exit works exactly as before, only the timeout stays at the default.
+        warn "the Yggdrasil binary was left unpatched: $patch_output"
+        warn "the exit node keeps working; \"x-node ygg-patch status\" shows why."
+    fi
+else
+    echo "    patch:    skipped"
+fi
+
+# The state on disk, not the flag above: it fills the PeerTimeout key of the
+# configuration, the manifest and the final summary, so a node that was already
+# patched reports its own timeout instead of the installer's default.
+YGG_PATCH_STATUS="$(/usr/local/bin/x-node ygg-patch status -json 2>/dev/null || true)"
+YGG_PATCHED=0
+YGG_PATCH_TIMEOUT=0
+if [ -n "$YGG_PATCH_STATUS" ]; then
+    patch_state="$(printf '%s' "$YGG_PATCH_STATUS" | python3 -c '
+import json, sys
+info = json.load(sys.stdin)
+print("1" if info.get("patched") else "0")
+print(info.get("timeout") or 0)
+' 2>/dev/null || true)"
+    if [ -n "$patch_state" ]; then
+        YGG_PATCHED="$(printf '%s\n' "$patch_state" | sed -n 1p)"
+        YGG_PATCH_TIMEOUT="$(printf '%s\n' "$patch_state" | sed -n 2p)"
+    fi
+fi
+case "$YGG_PATCHED" in 0|1) ;; *) YGG_PATCHED=0 ;; esac
+case "$YGG_PATCH_TIMEOUT" in ''|*[!0-9]*) YGG_PATCH_TIMEOUT=0 ;; esac
+if [ "$YGG_PATCHED" -eq 1 ] && [ "$YGG_PATCH_TIMEOUT" -eq 0 ]; then
+    YGG_PATCH_TIMEOUT="$YGG_PEER_TIMEOUT"
 fi
 
 # Alfis is the DNS server the exit offers to its clients. The release archive
@@ -1218,11 +1329,11 @@ fi
 peers_json="$(printf '%s\n' "$SELECTED_PEERS" | python3 -c \
     'import json,sys; print(json.dumps([line.strip() for line in sys.stdin if line.strip()]))')"
 python3 - "$ygg_tmp" "$PEERS_MODE" "$peers_json" "$NODE_NAME" "$YGG_PORT" \
-    "$YGG_PROTO" "$YGG_WS_PORT" <<'PY'
+    "$YGG_PROTO" "$YGG_WS_PORT" "$YGG_PATCH_TIMEOUT" "$YGG_PATCHED" <<'PY'
 import json
 import sys
 
-path, mode, peers_raw, name, listen_port, proto, ws_port = sys.argv[1:8]
+path, mode, peers_raw, name, listen_port, proto, ws_port, peer_timeout, patched = sys.argv[1:10]
 with open(path, "r", encoding="utf-8") as handle:
     config = json.load(handle)
 
@@ -1254,6 +1365,12 @@ if not isinstance(node_info, dict):
     node_info = {}
 node_info["name"] = name
 config["NodeInfo"] = node_info
+
+# Yggdrasil itself ignores this key: the patched binary carries the value in its
+# code. The key is how x-node remembers the operator's choice, and it has to be
+# written back here because "yggdrasil -normaliseconf" drops unknown fields.
+if patched == "1":
+    config["PeerTimeout"] = int(peer_timeout)
 
 with open(path, "w", encoding="utf-8") as handle:
     json.dump(config, handle, indent=2, ensure_ascii=False)
@@ -1313,8 +1430,9 @@ log "Starting Yggdrasil"
 systemctl enable yggdrasil >/dev/null 2>&1 || true
 # An upgrade does not touch yggdrasil.conf, so the running node is left alone:
 # a restart would drop every runtime peer and the connected clients for no
-# reason. A fresh install or a changed configuration does need the restart.
-if [ "$SKIP_YGG_CONFIG" -eq 1 ]; then
+# reason. A fresh install, a changed configuration or a binary that was just
+# patched does need the restart.
+if [ "$SKIP_YGG_CONFIG" -eq 1 ] && [ "$YGG_PATCH_APPLIED" -eq 0 ]; then
     systemctl start yggdrasil
 else
     systemctl restart yggdrasil
@@ -1838,7 +1956,8 @@ fi
 python3 - "$STATE_DIR/install.json" "$INSTALLED_YGG_VERSION" "$YGGDRASIL_WAS_INSTALLED" \
     "$YGG_CONF" "$YGG_CONF_BACKUP" "$YGG_PORT" "$YGG_PROTO" "$YGG_WS_PORT" \
     "$SOCKS_PORT" "$API_PORT" "$PEER_URI" "$DNS_ENABLED" "$DNS_PORT" \
-    "$DNS_WEB_PORT" "$ALFIS_VERSION" "$ALFIS_INSTALLED" "$NGINX_WAS_INSTALLED" <<'PY'
+    "$DNS_WEB_PORT" "$ALFIS_VERSION" "$ALFIS_INSTALLED" "$NGINX_WAS_INSTALLED" \
+    "$YGG_PATCH_STATUS" <<'PY'
 import datetime
 import json
 import sys
@@ -1846,12 +1965,20 @@ import sys
 (path, version, was_installed, ygg_conf, ygg_backup,
  listen_port, listen_proto, ws_port, socks_port, api_port, peer_uri,
  dns_enabled, dns_port, dns_web_port, alfis_version, alfis_installed,
- nginx_was_installed) = sys.argv[1:18]
+ nginx_was_installed, patch_status) = sys.argv[1:19]
+try:
+    patch = json.loads(patch_status) if patch_status.strip() else {}
+except ValueError:
+    patch = {}
+patched = bool(patch.get("patched"))
 manifest = {
     "version": 2,
     "installedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     "yggdrasilVersion": version,
     "yggdrasilWasInstalled": was_installed == "1",
+    "yggdrasilPatched": patched,
+    "yggdrasilPatchVersion": version if patched else "",
+    "yggdrasilBackup": (patch.get("backup") or "") if patched else "",
     "yggConf": ygg_conf,
     "yggConfBackup": ygg_backup,
     "listenPort": int(listen_port),
@@ -2171,11 +2298,29 @@ if [ "$MAKE_INVITE" -eq 1 ]; then
 fi
 
 log "The exit node is running"
+# The peer timeout line reports the binary that is on disk now, not the flag of
+# this run: an operator who asked for --no-ygg-patch on an already patched node
+# must still see the truth.
+YGG_PATCH_LINE="unknown"
+if [ -n "$YGG_PATCH_STATUS" ]; then
+    YGG_PATCH_LINE="$(printf '%s' "$YGG_PATCH_STATUS" | python3 -c '
+import json, sys
+info = json.load(sys.stdin)
+if info.get("patched"):
+    print("%d s, patched; the original is kept in %s"
+          % (info.get("timeout") or 0,
+             info.get("backup") or "/var/backups/yggdrasil.upstream"))
+else:
+    print("3 s (stock binary)")
+' 2>/dev/null || true)"
+    [ -n "$YGG_PATCH_LINE" ] || YGG_PATCH_LINE="unknown"
+fi
 cat <<EOF
 
   Name:        $NODE_NAME
   Address:     $ADDRESS
   Yggdrasil:   $([ "$YGG_PORT" -gt 0 ] && echo "TCP/$YGG_PORT, $YGG_PROTO" || echo "outbound only")
+  Peer timeout: $YGG_PATCH_LINE
   Peer link:   ${PEER_URI:-not advertised}
   Public peers: $PEER_COUNT, automatic replacement $([ "$PEER_AUTO_REPLACE" -eq 1 ] && echo "on" || echo "off")
   SOCKS5:      [$ADDRESS]:$SOCKS_PORT

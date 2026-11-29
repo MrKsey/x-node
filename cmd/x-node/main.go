@@ -97,6 +97,8 @@ func run(command string, args []string) error {
 		return cmdWeb(args)
 	case "dns":
 		return cmdDNS(args)
+	case "ygg-patch":
+		return cmdYggPatch(args)
 	case "version":
 		return cmdVersion(args)
 	case "helper":

@@ -36,10 +36,61 @@ KEEP_STATE_SET=0
 # host, and --purge is the explicit way to remove it.
 KEEP_YGGDRASIL=1
 KEEP_YGGDRASIL_SET=0
+# Set when the stock Yggdrasil binary was put back, so the summary can say so.
+YGG_RESTORED=0
 
 log()  { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+
+# The installer patches the Yggdrasil binary and keeps the stock file next to
+# it. Uninstalling must leave a stock package behind: the original file goes
+# back and the hold that kept apt from replacing the patched one is released.
+restore_yggdrasil_binary() {
+    local backup="/var/backups/yggdrasil.upstream"
+    local bin
+    if [ -f "$backup" ]; then
+        bin="$(command -v yggdrasil 2>/dev/null || true)"
+        [ -n "$bin" ] || bin=/usr/bin/yggdrasil
+        if [ -f "$bin" ]; then
+            log "Restoring the original Yggdrasil binary from $backup"
+            if install -m 0755 -o root -g root "$backup" "$bin"; then
+                rm -f "$backup"
+                YGG_RESTORED=1
+                systemctl restart yggdrasil 2>/dev/null || true
+            else
+                warn "could not restore $bin; the original binary stays in $backup"
+            fi
+        else
+            warn "$bin does not exist; the original binary stays in $backup"
+        fi
+    fi
+    if dpkg -s yggdrasil >/dev/null 2>&1; then
+        apt-mark unhold yggdrasil >/dev/null 2>&1 || true
+    fi
+}
+
+# The dashboard writes the peer timeout into yggdrasil.conf, where the stock
+# binary does not read it. A kept Yggdrasil should not carry a key that only
+# X-Node understood. Returns 0 when the file was changed.
+drop_ygg_peer_timeout() {
+    [ -f "$YGG_CONF" ] || return 1
+    grep -q '"PeerTimeout"' "$YGG_CONF" 2>/dev/null || return 1
+    log "Removing the PeerTimeout key from $YGG_CONF"
+    python3 - "$YGG_CONF" <<'PY' || { warn "could not edit $YGG_CONF"; return 1; }
+import json
+import sys
+
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as handle:
+    config = json.load(handle)
+if config.pop("PeerTimeout", None) is not None:
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(config, handle, indent=2, ensure_ascii=False)
+        handle.write("\n")
+    print("  removed PeerTimeout")
+PY
+}
 
 usage() {
     cat <<'EOF'
@@ -62,7 +113,8 @@ Options:
 
 Without --purge the allowlist, the invites, the public peer list and Yggdrasil
 itself are kept, so the exit can be installed again without registering every
-device.
+device. A kept Yggdrasil is put back to the stock binary: the installer patches
+it and holds the package, and neither the patch nor the hold outlives X-Node.
 
 Examples:
   sudo ./uninstall.sh
@@ -278,7 +330,7 @@ if [ "$PURGE" -eq 1 ]; then
     log "Removing the configuration backups"
     rm -f /var/backups/x-node.config.* /var/backups/alfis.conf.*
     if [ "$KEEP_YGGDRASIL" -eq 0 ]; then
-        rm -f /var/backups/yggdrasil.conf.*
+        rm -f /var/backups/yggdrasil.conf.* /var/backups/yggdrasil.upstream
     fi
 fi
 
@@ -293,6 +345,9 @@ fi
 if [ "$KEEP_YGGDRASIL" -eq 0 ]; then
     log "Removing Yggdrasil"
     systemctl disable --now yggdrasil 2>/dev/null || true
+    # A held package still answers an explicit purge, but releasing the hold
+    # first keeps apt from complaining about the state it leaves behind.
+    apt-mark unhold yggdrasil >/dev/null 2>&1 || true
     if ! DEBIAN_FRONTEND=noninteractive apt-get purge -y yggdrasil; then
         warn "apt-get could not remove yggdrasil; remove it manually with: apt-get purge yggdrasil"
     fi
@@ -307,6 +362,7 @@ if [ "$KEEP_YGGDRASIL" -eq 0 ]; then
     fi
 else
     log "Keeping Yggdrasil"
+    restore_yggdrasil_binary
     if [ "$WAS_INSTALLED" = "1" ] && [ -n "$YGG_BACKUP" ] && [ -f "$YGG_BACKUP" ]; then
         log "Restoring the Yggdrasil configuration from $YGG_BACKUP"
         cp -a "$YGG_BACKUP" "$YGG_CONF"
@@ -346,17 +402,26 @@ PY
             systemctl restart yggdrasil 2>/dev/null || true
         fi
     fi
+    if drop_ygg_peer_timeout; then
+        systemctl restart yggdrasil 2>/dev/null || true
+    fi
 fi
 
 echo
 log "The exit node was removed"
+YGG_SUMMARY="kept"
+if [ "$KEEP_YGGDRASIL" -eq 0 ]; then
+    YGG_SUMMARY="removed"
+elif [ "$YGG_RESTORED" -eq 1 ]; then
+    YGG_SUMMARY="kept, the original binary is back"
+fi
 cat <<EOF
 
   Removed:   x-node service, /etc/x-node, /usr/local/bin/x-node,
              /usr/local/bin/x-node-peerprobe, /root/x-node-credentials.txt
   DNS:       $([ "$ALFIS_INSTALLED" = "1" ] && echo "Alfis binary and unit removed" || echo "not installed by this installer")
   State:     $([ "$KEEP_STATE" -eq 0 ] && echo "removed ($STATE_DIR)" || echo "kept ($STATE_DIR)")
-  Yggdrasil: $([ "$KEEP_YGGDRASIL" -eq 0 ] && echo "removed" || echo "kept")
+  Yggdrasil: $YGG_SUMMARY
   Backups:   $([ "$PURGE" -eq 1 ] && echo "removed (/var/backups)" || echo "in /var/backups/")
 
   $([ "$KEEP_YGGDRASIL" -eq 0 ] && echo "Yggdrasil was removed together with its package, user and configuration." || echo "If Yggdrasil was kept, check that its Listen and Peers lists are what you

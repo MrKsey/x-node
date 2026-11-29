@@ -109,6 +109,7 @@ sudo ./install.sh --yes --name "Exit Node" --public-host exit.example.com
 | `--dns-web-port N` | Порт веб-интерфейса Alfis (по умолчанию `8082`) |
 | `--alfis-version VER` | Загрузить эту версию Alfis вместо бинарника из архива (по умолчанию — встроенный `0.10.0`) |
 | `--firewall` | Установить правила nftables |
+| `--no-ygg-patch` | Не трогать бинарник Yggdrasil; по умолчанию установщик поднимает его peer timeout до 10 секунд |
 | `--upgrade` | Обновить X-Node с сохранением настроек и состояния |
 | `--yes` | Отключить интерактивные вопросы |
 
@@ -213,6 +214,10 @@ sudo x-node web password           # сменить пароль веб-инте
 sudo x-node dns status             # состояние DNS-сервера
 sudo x-node dns on                 # запустить DNS-сервер
 sudo x-node dns off                # остановить DNS-сервер
+sudo x-node ygg-patch status       # пропатчен ли peer timeout Yggdrasil
+sudo x-node ygg-patch apply        # поднять peer timeout в бинарнике
+sudo x-node ygg-patch timeout 60   # изменить таймаут пропатченного бинарника
+sudo x-node ygg-patch revert       # вернуть штатный бинарник Yggdrasil
 ```
 
 ## Подключение клиентов

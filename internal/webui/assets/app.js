@@ -682,7 +682,7 @@ function dashboardHtml() {
         <div class="card section">
           <header><h3>Yggdrasil</h3><span class="muted small">${peers.adminReachable ? "admin socket connected" : "admin socket unavailable"}</span></header>
           <table class="facts">
-            <tr><th>Version</th><td class="right">${escapeHtml(self.build_version || "—")}</td></tr>
+            <tr><th>Version</th><td class="right">${escapeHtml(self.build_version || "—")} ${yggPatchPill(peers.patch)}</td></tr>
             <tr><th>Project</th><td class="right"><a class="link-wrap" href="https://github.com/yggdrasil-network/yggdrasil-go" title="yggdrasil-network/yggdrasil-go" target="_blank" rel="noopener noreferrer">yggdrasil-go</a></td></tr>
             <tr><th>Address</th><td class="right">
               <input class="scroll-field mono right" readonly value="${escapeHtml(bracketIPv6(self.address || status.address || "—"))}" title="${escapeHtml(bracketIPv6(self.address || status.address || ""))}" data-copy-value="${escapeHtml(bracketIPv6(self.address || status.address || ""))}">
@@ -2136,6 +2136,7 @@ function settingsHtml() {
   const candidates = (state.peers && state.peers.candidates) || [];
   const probing = Boolean(state.peers && state.peers.probing);
   const probe = (state.peers && state.peers.probe) || {};
+  const patch = (state.peers && state.peers.patch) || {};
   const manualRows = manualPeers.length
     ? manualPeers.map((uri) => `
         <div class="manual-peer">
@@ -2289,11 +2290,18 @@ function settingsHtml() {
         <label class="field"><span>Check interval</span><input id="s-peercheck" value="${escapeHtml(settings.peerCheckInterval || "30s")}" placeholder="30s"></label>
         <label class="field"><span>Treat a peer as dead after</span><input id="s-peerdead" value="${escapeHtml(settings.peerDeadTimeout || "90s")}" placeholder="90s"></label>
         <label class="field"><span>Country for the peer search</span><input id="s-peercountry" value="${escapeHtml(settings.peerCountry || "")}" placeholder="auto (GeoIP) — or united-states / US"></label>
+        <label class="field"><span>Peer timeout on silence</span><input id="s-peertimeout" type="number" min="1" max="300" value="${patch.patched ? (patch.timeout || 10) : 10}" ${patch.patched ? "" : "disabled"}></label>
         <label class="switch"><input type="checkbox" id="s-peerauto" ${settings.peerAutoReplace ? "checked" : ""}><span>Replace dead or slow peers</span></label>
+      </div>
+      <div class="actions">
+        <button class="btn small" type="button" id="ygg-patch-apply" ${patch.canPatch && !patch.patched ? "" : "disabled"}>Patch yggdrasil</button>
+        <button class="btn small danger" type="button" id="ygg-patch-revert" ${patch.canRevert ? "" : "disabled"}>Restore original</button>
+        <span class="muted small">${escapeHtml(yggPatchStatusText(patch))}</span>
       </div>
       <p class="hint">The supervisor keeps this many public peers connected and swaps a dead or slow one for a better candidate. <strong>Find peers</strong> starts with the servers of this country and always keeps room for the closest foreign ones; the list stays ordered by the measured Yggdrasil time. Leave the country empty to detect it with GeoIP.</p>
       <p class="hint">3 to 5 peers are enough for a stable exit. Every extra link spends CPU and traffic and rarely makes it faster, so the limit is 20.</p>
       <p class="hint">Check interval is how often the live links are inspected; treat a peer as dead after is how long a silent link may stay before it is replaced. Both take a duration such as <span class="mono">30s</span> or <span class="mono">2m</span>.</p>
+      <p class="hint">Yggdrasil closes a link after three seconds of silence, and a sleeping phone cannot answer that fast, so the exit loses the connection to a client that is idle. <strong>Patch yggdrasil</strong> raises the limit to the peer timeout above; the field stays disabled until the binary is patched. The original is kept in <span class="mono">/var/backups/yggdrasil.upstream</span> and the package is held with <span class="mono">apt-mark</span>, so a system upgrade does not silently drop the patch. Changing the timeout restarts yggdrasil and drops every client for a few seconds.</p>
     </form>
 
     <div class="card section">
@@ -2383,7 +2391,7 @@ function settingsPayload(kind) {
     case "ipv6":
       return { ipv6: $("#s-ipv6").value };
     case "peers":
-      return { peerCount: Number($("#s-peercount").value), peerAutoReplace: $("#s-peerauto").checked, peerCountry: $("#s-peercountry").value.trim(), peerCheckInterval: $("#s-peercheck").value.trim(), peerDeadTimeout: $("#s-peerdead").value.trim() };
+      return peerSettingsPayload();
     case "dns":
       return {
         dns: {
@@ -2406,6 +2414,46 @@ function settingsPayload(kind) {
   }
 }
 
+// peerSettingsPayload keeps the peer timeout out of the request while the
+// binary is not patched: the field is disabled then, and the daemon would
+// refuse the value anyway.
+function peerSettingsPayload() {
+  const payload = {
+    peerCount: Number($("#s-peercount").value),
+    peerAutoReplace: $("#s-peerauto").checked,
+    peerCountry: $("#s-peercountry").value.trim(),
+    peerCheckInterval: $("#s-peercheck").value.trim(),
+    peerDeadTimeout: $("#s-peerdead").value.trim(),
+  };
+  const timeout = $("#s-peertimeout");
+  if (timeout && !timeout.disabled) payload.peerTimeout = Number(timeout.value);
+  return payload;
+}
+
+// yggPatchStatusText is the one-line state next to the Patch and Restore
+// buttons.
+function yggPatchStatusText(patch) {
+  if (!patch || !patch.path) return "yggdrasil was not found";
+  if (patch.patched) return "patched · peer timeout " + (patch.timeout || 0) + "s";
+  if (patch.canPatch) return "original · ready to patch";
+  return "original · " + (patch.reason || "this build cannot be patched");
+}
+
+// runYggAction posts one patch action and refreshes the peer state, which
+// carries the patch status the card and the dashboard read.
+async function runYggAction(button, path, message) {
+  button.disabled = true;
+  try {
+    await api("POST", path);
+    await loadPeers();
+    toast(message);
+    render();
+  } catch (err) {
+    toast(err.message, true);
+    button.disabled = false;
+  }
+}
+
 // setPeerSearchButton keeps the label and the spinner in one place, so the
 // button looks the same whether the probe was started here or was already
 // running when the page opened.
@@ -2413,6 +2461,20 @@ function setPeerSearchButton(button, probing) {
   if (!button) return;
   button.disabled = probing;
   button.innerHTML = probing ? '<span class="spinner"></span>Searching…' : "Find peers";
+}
+
+// yggPatchPill marks the Yggdrasil version as original or patched. The exit
+// needs the patched build to keep a sleeping phone connected, so the state is
+// worth showing next to the version.
+function yggPatchPill(patch) {
+  if (!patch || !patch.path) return "";
+  if (patch.patched) {
+    return '<span class="pill ok" title="the peer timeout patch is applied">patched</span>';
+  }
+  if (patch.canPatch) {
+    return '<span class="pill" title="the binary is original; the patch is available in Settings → Public peers">original</span>';
+  }
+  return '<span class="pill warn" title="' + escapeHtml(patch.reason || "") + '">original</span>';
 }
 
 // peerProgressText explains what the catalogue search is doing. "Total" is the
@@ -2517,6 +2579,9 @@ function wireSettings() {
         const wasDns = Boolean(state.settings && state.settings.dns && state.settings.dns.enabled);
         const data = await api("PUT", "api/settings", settingsPayload(kind));
         await loadSettings();
+        // The peer timeout is stored outside the settings file; reloading the
+        // peer state keeps the card and the dashboard in step with it.
+        if (kind === "peers") await loadPeers();
         if (kind === "dns" && !wasDns && state.settings.dns && state.settings.dns.enabled) {
           toast("DNS server is on · Alfis is synchronizing the blockchain on its first start, this can take a few minutes");
         } else {
@@ -2530,6 +2595,35 @@ function wireSettings() {
       }
     });
   });
+
+  // The peer timeout patch replaces the yggdrasil binary and restarts the unit,
+  // so both buttons ask first. The card's Save button is not involved: the
+  // action applies at once.
+  const yggPatchButton = $("#ygg-patch-apply");
+  if (yggPatchButton) {
+    yggPatchButton.addEventListener("click", async () => {
+      const ok = confirm(
+        "Patch the yggdrasil binary?\n\n" +
+        "The original is kept in /var/backups/yggdrasil.upstream and the package " +
+        "is marked with apt-mark hold. Yggdrasil restarts, so every connected " +
+        "client is dropped for a few seconds."
+      );
+      if (!ok) return;
+      await runYggAction(yggPatchButton, "api/ygg/patch", "yggdrasil patched");
+    });
+  }
+  const yggRevertButton = $("#ygg-patch-revert");
+  if (yggRevertButton) {
+    yggRevertButton.addEventListener("click", async () => {
+      const ok = confirm(
+        "Restore the original yggdrasil binary?\n\n" +
+        "The peer timeout stops working and the package hold is released. " +
+        "Yggdrasil restarts, so every connected client is dropped for a few seconds."
+      );
+      if (!ok) return;
+      await runYggAction(yggRevertButton, "api/ygg/revert", "original yggdrasil restored");
+    });
+  }
 
   // Turning open mode on is confirmed at once, not only when the form is
   // submitted: the warning must be seen before the switch looks enabled.

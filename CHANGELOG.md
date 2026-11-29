@@ -4,6 +4,23 @@ All notable changes to X-Node are documented here. The format is based on [Keep 
 
 The release workflow publishes the section of the tag as the GitHub release body, so every release has a short human-readable summary of what changed. Keep each bullet on a single line: GitHub turns every newline in a release body into a hard break, so a wrapped bullet would render as a narrow column instead of using the full width.
 
+## [1.7.36] — 2026-11-30
+
+### Added
+
+- **The exit keeps a sleeping phone connected.** Yggdrasil closes a peer link after three seconds without a packet, and a phone whose screen is off cannot answer that fast, so the installer raises the limit to ten seconds inside the binary; the stock file stays in `/var/backups/yggdrasil.upstream` and the package is held, so an apt upgrade does not undo it.
+- **`x-node ygg-patch` manages the patch on a deployed node.** `status`, `apply`, `revert` and `timeout` work without the installer, and the patch only touches the 0.5.15 builds for amd64, arm64 and arm.
+- **Settings → Public peers patches and restores the binary.** A Peer timeout field and the Patch/Revert buttons sit with the peer settings, and the Yggdrasil card on the dashboard writes `original` or `patched` next to the version.
+- **The installer asks about the patch.** The question comes with the other settings and defaults to yes, `--no-ygg-patch` leaves the binary alone, and `--upgrade` applies the patch as well.
+
+### Fixed
+
+- **The 32-bit ARM installer downloads the right package.** The Yggdrasil release names that build `armhf` while the archive calls it `arm`, so the `.deb` URL answered 404 on armv7.
+
+### Changed
+
+- **Removing X-Node puts the stock Yggdrasil back.** A kept package gets its original binary, the `apt-mark` hold is released and the `PeerTimeout` key leaves `yggdrasil.conf`.
+
 ## [1.7.35] — 2026-11-29
 
 ### Changed

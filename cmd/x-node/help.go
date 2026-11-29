@@ -36,7 +36,7 @@ type commandHelp struct {
 
 var commandOrder = []string{
 	"serve", "invite", "allow", "clients", "usage", "quota", "peers",
-	"status", "doctor", "update", "web", "dns", "keygen", "version", "help",
+	"status", "doctor", "update", "web", "dns", "ygg-patch", "keygen", "version", "help",
 }
 
 var commands = map[string]commandHelp{
@@ -371,6 +371,48 @@ configuration, so turning it back on does not lose the password.`,
 			"sudo x-node dns off",
 		},
 		SeeAlso: []string{"status", "web"},
+	},
+	"ygg-patch": {
+		Name:    "ygg-patch",
+		Summary: "Raise the Yggdrasil peer timeout on a patched binary",
+		Usage: []string{
+			"x-node ygg-patch status [-json]",
+			"sudo x-node ygg-patch apply [-timeout SECONDS] [-no-restart]",
+			"sudo x-node ygg-patch revert [-no-restart]",
+			"sudo x-node ygg-patch timeout SECONDS",
+		},
+		Details: `Yggdrasil closes a peer link when the peer sends nothing for three
+seconds after receiving traffic. A phone that is asleep wakes up slower than
+that, so an exit node that pushes traffic to a sleeping client loses the link
+before the client can answer. The released Yggdrasil 0.5.15 compiles the value
+in and does not read it from yggdrasil.conf.
+
+"apply" replaces the constant with a jump to a small trampoline in the unused
+tail of the executable segment and stores the timeout next to it. The original
+binary is kept in /var/backups/yggdrasil.upstream, and the package is marked
+with "apt-mark hold" so an upgrade cannot silently drop the patch. The timeout
+is written into yggdrasil.conf as "PeerTimeout" (seconds, 1-300); Yggdrasil
+ignores the key, X-Node reads it back.
+
+Only yggdrasil 0.5.15 built for amd64, arm64 or arm is patched. Any other
+version or build is reported and left untouched. "revert" puts the original
+back and releases the hold. Both actions restart yggdrasil unless -no-restart
+is given, which drops every client for a few seconds.
+
+The same switch is on the dashboard: Settings → Public peers.`,
+		Flags: []flagHelp{
+			{Flag: "-timeout SECONDS", Default: "10, or PeerTimeout from yggdrasil.conf", Text: "how long a silent peer is kept"},
+			{Flag: "-no-restart", Default: "off", Text: "do not restart yggdrasil after the change"},
+			{Flag: "-json", Default: "off", Text: "print the result as JSON"},
+			{Flag: "-ygg-conf PATH", Default: "from the install manifest, else /etc/yggdrasil/yggdrasil.conf", Text: "the yggdrasil configuration to update"},
+		},
+		Examples: []string{
+			"x-node ygg-patch status",
+			"sudo x-node ygg-patch apply",
+			"sudo x-node ygg-patch timeout 30",
+			"sudo x-node ygg-patch revert",
+		},
+		SeeAlso: []string{"status", "doctor"},
 	},
 	"keygen": {
 		Name:    "keygen",
