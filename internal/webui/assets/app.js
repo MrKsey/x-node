@@ -2290,13 +2290,13 @@ function settingsHtml() {
         <label class="field"><span>Check interval</span><input id="s-peercheck" value="${escapeHtml(settings.peerCheckInterval || "30s")}" placeholder="30s"></label>
         <label class="field"><span>Treat a peer as dead after</span><input id="s-peerdead" value="${escapeHtml(settings.peerDeadTimeout || "90s")}" placeholder="90s"></label>
         <label class="field"><span>Country for the peer search</span><input id="s-peercountry" value="${escapeHtml(settings.peerCountry || "")}" placeholder="auto (GeoIP) — or united-states / US"></label>
-        <label class="field"><span>Peer timeout on silence</span><input id="s-peertimeout" type="number" min="1" max="300" value="${patch.patched ? (patch.timeout || 10) : 10}" ${patch.patched ? "" : "disabled"}></label>
+        <label class="field"><span>Peer timeout on silence, s</span><input id="s-peertimeout" type="number" min="1" max="300" value="${patch.patched ? (patch.timeout || 10) : 10}" ${patch.patched ? "" : "disabled"}></label>
         <label class="switch"><input type="checkbox" id="s-peerauto" ${settings.peerAutoReplace ? "checked" : ""}><span>Replace dead or slow peers</span></label>
       </div>
       <div class="actions">
         <button class="btn small" type="button" id="ygg-patch-apply" ${patch.canPatch && !patch.patched ? "" : "disabled"}>Patch yggdrasil</button>
         <button class="btn small danger" type="button" id="ygg-patch-revert" ${patch.canRevert ? "" : "disabled"}>Restore original</button>
-        <span class="muted small">${escapeHtml(yggPatchStatusText(patch))}</span>
+        <span class="muted small ygg-patch-state">${escapeHtml(yggPatchStatusText(patch))}</span>
       </div>
       <p class="hint">The supervisor keeps this many public peers connected and swaps a dead or slow one for a better candidate. <strong>Find peers</strong> starts with the servers of this country and always keeps room for the closest foreign ones; the list stays ordered by the measured Yggdrasil time. Leave the country empty to detect it with GeoIP.</p>
       <p class="hint">3 to 5 peers are enough for a stable exit. Every extra link spends CPU and traffic and rarely makes it faster, so the limit is 20.</p>

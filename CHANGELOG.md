@@ -4,6 +4,13 @@ All notable changes to X-Node are documented here. The format is based on [Keep 
 
 The release workflow publishes the section of the tag as the GitHub release body, so every release has a short human-readable summary of what changed. Keep each bullet on a single line: GitHub turns every newline in a release body into a hard break, so a wrapped bullet would render as a narrow column instead of using the full width.
 
+## [1.7.37] — 2026-11-30
+
+### Fixed
+
+- **The patch state sits in the middle of the button row.** The line next to Patch yggdrasil and Restore original was stretched by the flex row and its text hugged the top edge; it is centred now.
+- **The timeout field names its unit.** Settings → Public peers reads "Peer timeout on silence, s" instead of leaving the reader to guess what the number means.
+
 ## [1.7.36] — 2026-11-30
 
 ### Added

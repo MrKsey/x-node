@@ -303,6 +303,9 @@ tr:last-child td { border-bottom: 0; }
 .bar.bad > i { background: var(--bad); }
 
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+/* The patch state sits next to the buttons and is shorter than they are; the
+   flex default would stretch the line box and leave the text on top. */
+.actions .ygg-patch-state { align-self: center; }
 .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .row > .grow { flex: 1; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; align-items: end; }
