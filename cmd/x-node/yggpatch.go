@@ -41,7 +41,9 @@ const (
 	// known. A different version is reported and left alone.
 	yggPatchSupported = "0.5.15"
 	// yggPatchDefault is what the installer and the web interface start with.
-	yggPatchDefault = 10
+	// It stays above the phone's screen-off gaps: a client that slept for half
+	// a minute must find its link alive when it wakes.
+	yggPatchDefault = 60
 	yggPatchMin     = 1
 	yggPatchMax     = 300
 

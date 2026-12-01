@@ -401,7 +401,7 @@ is given, which drops every client for a few seconds.
 
 The same switch is on the dashboard: Settings → Public peers.`,
 		Flags: []flagHelp{
-			{Flag: "-timeout SECONDS", Default: "10, or PeerTimeout from yggdrasil.conf", Text: "how long a silent peer is kept"},
+			{Flag: "-timeout SECONDS", Default: "60, or PeerTimeout from yggdrasil.conf", Text: "how long a silent peer is kept"},
 			{Flag: "-no-restart", Default: "off", Text: "do not restart yggdrasil after the change"},
 			{Flag: "-json", Default: "off", Text: "print the result as JSON"},
 			{Flag: "-ygg-conf PATH", Default: "from the install manifest, else /etc/yggdrasil/yggdrasil.conf", Text: "the yggdrasil configuration to update"},
