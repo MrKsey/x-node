@@ -2290,7 +2290,7 @@ function settingsHtml() {
         <label class="field"><span>Check interval</span><input id="s-peercheck" value="${escapeHtml(settings.peerCheckInterval || "30s")}" placeholder="30s"></label>
         <label class="field"><span>Treat a peer as dead after</span><input id="s-peerdead" value="${escapeHtml(settings.peerDeadTimeout || "90s")}" placeholder="90s"></label>
         <label class="field"><span>Country for the peer search</span><input id="s-peercountry" value="${escapeHtml(settings.peerCountry || "")}" placeholder="auto (GeoIP) — or united-states / US"></label>
-        <label class="field"><span>Peer timeout on silence, s</span><input id="s-peertimeout" type="number" min="1" max="300" value="${patch.patched ? (patch.timeout || 60) : 60}" ${patch.patched ? "" : "disabled"}></label>
+        <label class="field"><span>Peer timeout on silence, s</span><input id="s-peertimeout" type="number" min="1" max="3600" value="${patch.patched ? (patch.timeout || 60) : 60}" ${patch.patched ? "" : "disabled"}></label>
         <label class="switch"><input type="checkbox" id="s-peerauto" ${settings.peerAutoReplace ? "checked" : ""}><span>Replace dead or slow peers</span></label>
       </div>
       <div class="actions">

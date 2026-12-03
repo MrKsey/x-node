@@ -38,7 +38,7 @@ func (w *webServer) handleYggTimeout(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Timeout < yggPatchMin || body.Timeout > yggPatchMax {
-		writeJSON(rw, http.StatusBadRequest, errorResponse{Error: "bad_peer_timeout", Message: "the peer timeout is 1..300 seconds"})
+		writeJSON(rw, http.StatusBadRequest, errorResponse{Error: "bad_peer_timeout", Message: "the peer timeout is 1..3600 seconds"})
 		return
 	}
 	seconds := body.Timeout
@@ -59,7 +59,7 @@ func (w *webServer) runYggHelper(request helperRequest) (string, error) {
 // itself and returns false when the caller must stop.
 func (w *webServer) applyYggTimeout(rw http.ResponseWriter, seconds int) bool {
 	if seconds < yggPatchMin || seconds > yggPatchMax {
-		writeJSON(rw, http.StatusBadRequest, errorResponse{Error: "bad_peer_timeout", Message: "the peer timeout is 1..300 seconds"})
+		writeJSON(rw, http.StatusBadRequest, errorResponse{Error: "bad_peer_timeout", Message: "the peer timeout is 1..3600 seconds"})
 		return false
 	}
 	if _, err := w.runYggHelper(helperRequest{Action: "ygg-timeout", Timeout: &seconds}); err != nil {

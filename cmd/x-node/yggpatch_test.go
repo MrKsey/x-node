@@ -20,8 +20,9 @@ func TestYggPeerTimeoutValue(t *testing.T) {
 		{"json", `{"Peers": [], "PeerTimeout": 25}`, 25, true},
 		{"json spaces", `{"PeerTimeout" : 7}`, 7, true},
 		{"hjson", "PeerTimeout: 12\nPeers: []\n", 12, true},
+		{"half an hour", `{"PeerTimeout": 1800}`, 1800, true},
 		{"missing", `{"Peers": []}`, 0, false},
-		{"out of range", `{"PeerTimeout": 900}`, 0, false},
+		{"out of range", `{"PeerTimeout": 3601}`, 0, false},
 	}
 	for _, test := range cases {
 		value, ok := yggPeerTimeoutValue([]byte(test.content))

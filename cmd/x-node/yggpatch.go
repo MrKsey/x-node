@@ -45,7 +45,10 @@ const (
 	// a minute must find its link alive when it wakes.
 	yggPatchDefault = 60
 	yggPatchMin     = 1
-	yggPatchMax     = 300
+	// The upper bound is an hour: an exit node of a sleeping phone keeps the
+	// link while the phone misses its alarm slots, and an hour covers the
+	// deepest Doze window seen on a real device.
+	yggPatchMax = 3600
 
 	yggPatchBinary = "/usr/bin/yggdrasil"
 	yggPatchBackup = "/var/backups/yggdrasil.upstream"

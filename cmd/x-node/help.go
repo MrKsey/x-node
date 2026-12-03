@@ -391,7 +391,7 @@ in and does not read it from yggdrasil.conf.
 tail of the executable segment and stores the timeout next to it. The original
 binary is kept in /var/backups/yggdrasil.upstream, and the package is marked
 with "apt-mark hold" so an upgrade cannot silently drop the patch. The timeout
-is written into yggdrasil.conf as "PeerTimeout" (seconds, 1-300); Yggdrasil
+is written into yggdrasil.conf as "PeerTimeout" (seconds, 1-3600); Yggdrasil
 ignores the key, X-Node reads it back.
 
 Only yggdrasil 0.5.15 built for amd64, arm64 or arm is patched. Any other
