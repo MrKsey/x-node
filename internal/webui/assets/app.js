@@ -356,11 +356,36 @@ function resumeFromBackground() {
   statusPendingAt = 0;
   // The first answer after a long sleep is the one that waits for a dead
   // pooled connection, so it gets the short deadline and the "updating" pill.
-  refreshStatus(true);
+  refreshStatus(true).catch(() => {});
   if (state.view === "dashboard") render();
 }
 
+// The moment of the last status answer. A tab that comes back from a long
+// freeze can keep a live document but no timer and no request, which looks
+// exactly like a dead dashboard: the panel never changes and the browser sends
+// nothing. The watchdog below runs on the page itself, so it survives the thaw
+// and asks again, and as a last resort reloads the page once.
+let lastStatusAt = 0;
+const watchdogReloadKey = "x-node-watchdog-reload";
+
+function statusWatchdog() {
+  if (document.visibilityState !== "visible") return;
+  const idle = lastStatusAt ? Date.now() - lastStatusAt : Infinity;
+  if (idle < 20000) return;
+  resumeFromBackground();
+  if (idle < 90000) return;
+  // A reload throws away the view the user may be reading, so it happens only
+  // when the page has been silent long enough to be considered dead and at
+  // most once every five minutes.
+  const last = Number(sessionStorage.getItem(watchdogReloadKey) || 0);
+  if (Date.now() - last < 300000) return;
+  sessionStorage.setItem(watchdogReloadKey, String(Date.now()));
+  location.reload();
+}
+setInterval(statusWatchdog, 10000);
+
 document.addEventListener("visibilitychange", resumeFromBackground);
+window.addEventListener("focus", resumeFromBackground);
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) resumeFromBackground();
 });
@@ -462,6 +487,7 @@ async function fetchStatus(quick) {
   }
   if (seq !== statusSeq) return;
   state.status = status;
+  lastStatusAt = Date.now();
   const health = $("#health");
   health.textContent = "online · " + duration(status.uptimeSeconds);
   health.className = "pill ok";
