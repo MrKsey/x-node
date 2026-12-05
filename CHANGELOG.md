@@ -4,6 +4,12 @@ All notable changes to X-Node are documented here. The format is based on [Keep 
 
 The release workflow publishes the section of the tag as the GitHub release body, so every release has a short human-readable summary of what changed. Keep each bullet on a single line: GitHub turns every newline in a release body into a hard break, so a wrapped bullet would render as a narrow column instead of using the full width.
 
+## [1.7.40] — 2026-12-05
+
+### Fixed
+
+- **The dashboard refreshes within a few seconds after a long sleep.** The first status request of a tab that came back from the background waited for a dead keep-alive connection for ten seconds, so the view kept the old numbers; the request now has a three-second deadline, the health pill says "updating…" and the fresh counters are painted before the peer and traffic calls finish.
+
 ## [1.7.39] — 2026-12-03
 
 ### Changed

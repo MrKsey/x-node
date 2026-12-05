@@ -46,6 +46,13 @@ const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selec
 // the page. The retry gets the full budget for a slow but alive server.
 const apiAttemptTimeouts = [10000, 20000];
 
+// A tab that was hidden for a long time comes back with a pooled keep-alive
+// connection the network has already dropped. The first request then waits for
+// the TCP timeout, which left the dashboard on the old numbers for ten
+// seconds. The first call after such a return gets a short deadline: it drops
+// the dead socket quickly and the retry opens a fresh one.
+const resumeAttemptTimeout = 3000;
+
 function apiFetch(method, path, body, signal) {
   const options = {
     method,
@@ -74,10 +81,11 @@ function apiFetch(method, path, body, signal) {
   });
 }
 
-function api(method, path, body) {
+function api(method, path, body, firstTimeout) {
   const attempt = (index) => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), apiAttemptTimeouts[index]);
+    const timeout = index === 0 && firstTimeout ? firstTimeout : apiAttemptTimeouts[index];
+    const timer = setTimeout(() => controller.abort(), timeout);
     return apiFetch(method, path, body, controller.signal)
       .catch((err) => {
         const timedOut = err.name === "AbortError";
@@ -346,17 +354,19 @@ function resumeFromBackground() {
   if (document.hidden) return;
   statusPending = null;
   statusPendingAt = 0;
-  if (state.view === "dashboard") {
-    render();
-    return;
-  }
-  refreshStatus();
+  // The first answer after a long sleep is the one that waits for a dead
+  // pooled connection, so it gets the short deadline and the "updating" pill.
+  refreshStatus(true);
+  if (state.view === "dashboard") render();
 }
 
 document.addEventListener("visibilitychange", resumeFromBackground);
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) resumeFromBackground();
 });
+// A laptop that wakes up or a network that comes back leaves the last answer
+// on screen just as a hidden tab does, so the same short-deadline refresh runs.
+window.addEventListener("online", resumeFromBackground);
 
 window.addEventListener("hashchange", () => navigate(location.hash.replace("#", "")));
 $("#menu").addEventListener("click", () => $("#app").classList.toggle("menu-open"));
@@ -417,21 +427,30 @@ const statusReuseMs = 3000;
 let statusPending = null;
 let statusPendingAt = 0;
 
-function refreshStatus() {
+function refreshStatus(quick) {
   const now = Date.now();
   if (statusPending && now - statusPendingAt < statusReuseMs) return statusPending;
   statusPendingAt = now;
-  statusPending = fetchStatus().finally(() => {
+  statusPending = fetchStatus(quick).finally(() => {
     if (statusPendingAt === now) statusPending = null;
   });
   return statusPending;
 }
 
-async function fetchStatus() {
+async function fetchStatus(quick) {
   const seq = ++statusSeq;
   let status;
+  // The dashboard keeps the last answer on screen while the request runs, so
+  // the pill is the only sign that the tab has woken up and is fetching again.
+  if (quick) {
+    const health = $("#health");
+    if (health) {
+      health.textContent = "updating…";
+      health.className = "pill";
+    }
+  }
   try {
-    status = await api("GET", "api/status");
+    status = await api("GET", "api/status", undefined, quick ? resumeAttemptTimeout : undefined);
   } catch (err) {
     if (seq !== statusSeq) return;
     // Only the status endpoint decides whether the node is online. A broken
@@ -453,6 +472,10 @@ async function fetchStatus() {
   document.title = nodeName ? `X-Node - ${nodeName}` : "X-Node";
   $("#clock").textContent = new Date().toLocaleTimeString();
   if (state.view === "dashboard") {
+    // Paint the fresh status before the peer, traffic and system calls: each
+    // of them can wait for its own dead connection, and the dashboard must not
+    // sit on the old answer until the slowest one finishes.
+    if ($("#chart")) renderDashboard();
     await Promise.allSettled([loadPeers(), loadTraffic(), loadSystem()]);
     // During the first render the dashboard is not in the DOM yet: render()
     // builds it right after this call and draws the chart itself.
