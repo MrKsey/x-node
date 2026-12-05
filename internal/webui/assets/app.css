@@ -147,6 +147,10 @@ input[type="checkbox"] { width: auto; accent-color: var(--accent); }
 #nav a.active { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 #nav .ico { width: 18px; text-align: center; opacity: .8; }
 .sidebar-foot { margin-top: auto; display: grid; gap: 12px; }
+.sidebar-switch { font-size: 12.5px; color: var(--muted); gap: 8px; min-height: 0; }
+.sidebar-switch input { width: 34px; height: 19px; }
+.sidebar-switch input::after { top: 2px; left: 2px; width: 15px; height: 15px; }
+.sidebar-switch input:checked::after { transform: translateX(15px); }
 .theme-switch {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px;
   background: var(--bg-soft); padding: 3px; border-radius: 10px;

@@ -234,10 +234,14 @@ function applyTheme(name) {
 }
 
 // Compact keeps the desktop layout 25% narrower. It is a server-side setting,
-// because every browser that opens the interface should see the same page.
+// because every browser that opens the interface should see the same page. The
+// switch lives in the sidebar next to the theme buttons, so the layout can be
+// changed from any tab instead of the Settings page.
 function applyCompact(enabled) {
   const app = $("#app");
   if (app) app.classList.toggle("compact", Boolean(enabled));
+  const toggle = $("#compact-toggle");
+  if (toggle) toggle.checked = Boolean(enabled);
 }
 
 function currentCompact() {
@@ -438,6 +442,18 @@ $("#app").addEventListener("click", (event) => {
 });
 $$("[data-theme-set]").forEach((button) => {
   button.addEventListener("click", () => applyTheme(button.dataset.themeSet));
+});
+$("#compact-toggle").addEventListener("change", async (event) => {
+  const enabled = event.target.checked;
+  applyCompact(enabled);
+  try {
+    await api("PUT", "api/settings", { web: { compact: enabled } });
+    if (state.settings && state.settings.web) state.settings.web.compact = enabled;
+    toast(enabled ? "Compact layout on" : "Compact layout off");
+  } catch (err) {
+    applyCompact(!enabled);
+    toast(err.message, true);
+  }
 });
 
 /* ---------- data ---------- */
@@ -2391,7 +2407,6 @@ function settingsHtml() {
         <label class="field"><span>Block duration</span><input id="s-lockout" value="${escapeHtml(web.lockout || "15m")}"></label>
         <label class="field"><span>Listen</span><input value="${escapeHtml(web.listen || "all")}" disabled></label>
         <label class="field"><span>Port</span><input value="${web.port || 443}" disabled></label>
-        <label class="switch full"><input type="checkbox" id="s-compact" ${web.compact ? "checked" : ""}><span>Compact layout — keep the interface 25% narrower on a desktop screen</span></label>
       </div>
       <p class="hint">Session lifetime takes a duration such as <span class="mono">12h</span>; <span class="mono">0</span> or <span class="mono">unlimited</span> means the session never expires and the password is not asked again.</p>
       <p class="hint">The public URL is filled by the installer and is read-only here: change <span class="mono">web.publicURL</span> in the Configuration tab if it is wrong. Listen address, port and TLS are read at start: change them there too and restart x-node.</p>
@@ -2459,7 +2474,9 @@ function settingsPayload(kind) {
           sessionTTL: $("#s-sessionttl").value.trim(),
           maxFailedLogins: Number($("#s-maxfail").value),
           lockout: $("#s-lockout").value.trim(),
-          compact: $("#s-compact").checked,
+          // The switch sits in the sidebar and saves itself; the card keeps the
+          // stored value so a save of another field does not reset it.
+          compact: currentCompact(),
         },
       };
     default:
@@ -2690,33 +2707,6 @@ function wireSettings() {
         "can relay traffic through this server.\n\nContinue?"
       );
       if (!ok) allowAll.checked = false;
-    });
-  }
-
-  // The compact layout is a display preference, so it applies immediately
-  // instead of waiting for the Save button of the Web interface card.
-  const compact = $("#s-compact");
-  if (compact) {
-    // The switch fires "input" before "change". Stopping both keeps the card's
-    // Save button hidden while the switch saves itself.
-    compact.addEventListener("input", (event) => event.stopPropagation());
-    compact.addEventListener("change", async (event) => {
-      // The card's own Save button must not appear: this switch saves itself.
-      event.stopPropagation();
-      const enabled = compact.checked;
-      applyCompact(enabled);
-      try {
-        await api("PUT", "api/settings", { web: { compact: enabled } });
-        if (state.settings && state.settings.web) state.settings.web.compact = enabled;
-        const form = compact.closest("[data-settings]");
-        const save = form && form.querySelector(".save-btn");
-        if (save) save.classList.add("hidden");
-        toast(enabled ? "Compact layout on" : "Compact layout off");
-      } catch (err) {
-        compact.checked = !enabled;
-        applyCompact(!enabled);
-        toast(err.message, true);
-      }
     });
   }
 

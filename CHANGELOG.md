@@ -4,6 +4,12 @@ All notable changes to X-Node are documented here. The format is based on [Keep 
 
 The release workflow publishes the section of the tag as the GitHub release body, so every release has a short human-readable summary of what changed. Keep each bullet on a single line: GitHub turns every newline in a release body into a hard break, so a wrapped bullet would render as a narrow column instead of using the full width.
 
+## [1.7.43] — 2026-12-05
+
+### Changed
+
+- **The compact layout switch sits in the sidebar.** The switch was buried in the Web interface card of the Settings page, so changing the layout meant leaving the tab you were on; it now sits next to the theme buttons and saves itself, and the card keeps the stored value.
+
 ## [1.7.42] — 2026-12-05
 
 ### Fixed
