@@ -4,6 +4,12 @@ All notable changes to X-Node are documented here. The format is based on [Keep 
 
 The release workflow publishes the section of the tag as the GitHub release body, so every release has a short human-readable summary of what changed. Keep each bullet on a single line: GitHub turns every newline in a release body into a hard break, so a wrapped bullet would render as a narrow column instead of using the full width.
 
+## [1.7.44] — 2026-12-05
+
+### Changed
+
+- **The peer timeout starts at half an hour.** A minute was still shorter than the deepest Doze window of a phone, so an exit node dropped the link of a sleeping client and the client rebuilt it on every wake; the installer, the Settings page and `ygg-patch apply` now start with 1800 seconds.
+
 ## [1.7.43] — 2026-12-05
 
 ### Changed

@@ -41,9 +41,9 @@ const (
 	// known. A different version is reported and left alone.
 	yggPatchSupported = "0.5.15"
 	// yggPatchDefault is what the installer and the web interface start with.
-	// It stays above the phone's screen-off gaps: a client that slept for half
-	// a minute must find its link alive when it wakes.
-	yggPatchDefault = 60
+	// Half an hour covers the deepest Doze window of a real phone: a client that
+	// slept through its alarm slots must find its link alive when it wakes.
+	yggPatchDefault = 1800
 	yggPatchMin     = 1
 	// The upper bound is an hour: an exit node of a sleeping phone keeps the
 	// link while the phone misses its alarm slots, and an hour covers the

@@ -109,7 +109,7 @@ Main installer options:
 | `--dns-web-port N` | Alfis web interface port (default `8082`) |
 | `--alfis-version VER` | Download this Alfis version instead of the bundled binary (default: the bundled `0.10.0`) |
 | `--firewall` | Install nftables rules |
-| `--no-ygg-patch` | Leave the Yggdrasil binary stock; by default the installer raises its peer timeout to 10 seconds |
+| `--no-ygg-patch` | Leave the Yggdrasil binary stock; by default the installer raises its peer timeout to 1800 seconds |
 | `--upgrade` | Upgrade X-Node keeping settings and state |
 | `--yes` | Disable interactive questions |
 
