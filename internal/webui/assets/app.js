@@ -370,13 +370,17 @@ const watchdogReloadKey = "x-node-watchdog-reload";
 
 function statusWatchdog() {
   if (document.visibilityState !== "visible") return;
+  // A request already in flight has its own deadline and retry: reloading the
+  // page under it would only throw the answer away.
+  if (statusPending) return;
   const idle = lastStatusAt ? Date.now() - lastStatusAt : Infinity;
   if (idle < 20000) return;
   resumeFromBackground();
-  if (idle < 90000) return;
-  // A reload throws away the view the user may be reading, so it happens only
-  // when the page has been silent long enough to be considered dead and at
-  // most once every five minutes.
+  // The page has never received an answer yet: a slow login screen is not a
+  // dead renderer, so it is left alone. A page that used to answer and then
+  // went silent for a minute and a half is reloaded, at most once every five
+  // minutes.
+  if (!lastStatusAt || idle < 90000) return;
   const last = Number(sessionStorage.getItem(watchdogReloadKey) || 0);
   if (Date.now() - last < 300000) return;
   sessionStorage.setItem(watchdogReloadKey, String(Date.now()));

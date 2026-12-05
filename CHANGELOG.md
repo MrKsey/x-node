@@ -4,6 +4,12 @@ All notable changes to X-Node are documented here. The format is based on [Keep 
 
 The release workflow publishes the section of the tag as the GitHub release body, so every release has a short human-readable summary of what changed. Keep each bullet on a single line: GitHub turns every newline in a release body into a hard break, so a wrapped bullet would render as a narrow column instead of using the full width.
 
+## [1.7.42] — 2026-12-05
+
+### Fixed
+
+- **The wake watchdog waits for the request it just started.** A tab that came back from a long sleep could be reloaded ten seconds after the wake while its first status request was still running; the watchdog now leaves an in-flight request alone and reloads only a page that stays silent with nothing pending.
+
 ## [1.7.41] — 2026-12-05
 
 ### Fixed
