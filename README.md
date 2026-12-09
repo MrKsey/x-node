@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md)
 
-**X-Node** is a server-side exit node for the [Yggdrasil](https://yggdrasil-network.github.io/) network. It gives connected nodes access to the regular Internet over SOCKS5, manages client access, meters traffic and lets you set individual quotas.
+**X-Node** is a server that lets devices leave the [Yggdrasil](https://yggdrasil-network.github.io/) network for the regular Internet. Such a gateway is called an exit node. X-Node gives connected nodes access to the Internet over SOCKS5, manages client access, meters traffic and lets you set individual quotas.
 
 X-Node is designed to work with the [Y-Node](https://github.com/MrKsey/y-node) Android client and the [Y-Node Desktop](https://github.com/MrKsey/y-node-desktop) client for Windows, macOS and Linux, but is not tied to them: any SOCKS5 client with access to the Yggdrasil network can connect.
 
@@ -18,7 +18,7 @@ X-Node is designed to work with the [Y-Node](https://github.com/MrKsey/y-node) A
 
 Yggdrasil is a decentralized IPv6 overlay network. It provides connectivity between its own nodes, but does not by itself route traffic to the regular Internet.
 
-An **exit node** acts as a gateway between Yggdrasil and external networks: it accepts client requests and sends them to the Internet on behalf of the server. X-Node provides a SOCKS5 interface for this and applies access rules and traffic limits.
+An **exit node** acts as a gateway between Yggdrasil and external networks: it accepts client requests and sends them to the Internet on behalf of the server. X-Node provides a SOCKS5 interface for this.
 
 To connect, a client needs a working Yggdrasil node and must be registered in the list of addresses allowed by X-Node. Identification is performed by the node's IPv6 address in the Yggdrasil network.
 
@@ -40,17 +40,50 @@ How traffic flows for both types of clients:
    Yggdrasil, IPv6, encryption                     outbound IPv4/IPv6
 ```
 
-In both cases traffic travels over the Yggdrasil IPv6 tunnel to X-Node and only then to the regular Internet. The only difference is who runs the Yggdrasil node and the SOCKS5 client: in Y-Node it is a single app, otherwise they are separate programs on the device.
+## Quick start
+
+> [!TIP]
+> A short path from an empty server to a connected client. The sections below explain every step in detail.
+
+1. **Rent a VPS.** Any provider works. The minimum is 1 vCPU and 1 GB of RAM; Ubuntu 24.04 and Debian 12 are supported. A domain name is optional.
+
+2. **Install X-Node.** Run on the server:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/MrKsey/x-node/main/install.sh | sudo bash
+   ```
+
+   Press Enter on every installer question to keep the default. At the end it prints the web panel address and the administrator password. The same values are saved to `/root/x-node-credentials.txt`.
+
+3. **Open the web panel.** The installer prints the address; later it can be obtained with `sudo x-node web url`. The administrator password is in `/root/x-node-credentials.txt`.
+
+4. **Create an invite.**
+   - From the command line: `sudo x-node invite`. It prints a QR code and a `yggnode://exit` link.
+   - In the web panel: the **Invites** tab → **Create invite**.
+
+5. **Connect a client.**
+   - Y-Node (Android): the **Exit node** section → add a profile → scan the QR code or paste the link.
+   - Y-Node Desktop: **Exit node → Add link** → paste the `yggnode://exit` link or add the profile by address.
+
+   After registration the device appears in the X-Node client list.
+
+6. **Allow a client without an invite.** The Yggdrasil address of the client can be allowed directly: `sudo x-node allow add <address> -label "name"`. In the web panel use the **Add a client by address** form on the **Clients** tab.
+
+7. **Update the server.** `sudo ./install.sh --upgrade --yes` from the directory with the new release archive, or `sudo x-node update upgrade`. The dashboard has an **Update** card with an upgrade button.
+
+8. **Remove the server.** `curl -fsSL https://raw.githubusercontent.com/MrKsey/x-node/main/uninstall.sh | sudo bash`. The web panel has no removal button.
+
+---
 
 ## Key features
 
 - **SOCKS5 proxy.** Handling of TCP and UDP traffic, including DNS queries and QUIC.
 - **IPv4 and IPv6 egress.** Domain name resolution on the server side and selection of an available protocol for the outgoing connection. The IPv6 route is checked with a real connection, so a host that has an address the provider does not route is reported as such instead of being treated as working.
-- **Access management.** Client registration via one-time invites with a QR code, or manual addition of addresses. Each client can be given a label and its access managed. The QR code and link of an already allowed client can be shown again from the CLI and the web interface.
+- **Access management.** Client registration via one-time invites with a QR code, or manual addition of addresses. Each client can be given a label and its access managed.
 - **Quotas and speed limits.** Individual daily and monthly traffic limits, as well as inbound and outbound speed limits.
-- **Traffic accounting.** Separate statistics for each client: per day, per month and for all time. Counters survive service restarts.
+- **Traffic accounting.** Separate statistics for each client: per day, per month and for all time.
 - **Web interface.** Monitoring of the node, clients, peers and traffic; management of invites, quotas and settings; log viewing and configuration editing.
-- **DNS server for clients.** An optional [Alfis](https://github.com/Revertron/Alfis) resolver on the Yggdrasil address of the exit: `.ygg` names from the Alfis zone and ordinary names through upstream resolvers. It is installed by default, managed by `x-node-dns.service`, and advertised to Y-Node automatically.
+- **DNS server for clients.** An optional DNS server based on [Alfis](https://github.com/Revertron/Alfis): it runs on the Yggdrasil address of the exit, answers `.ygg` names from the Alfis zone and forwards other names to upstream resolvers. It is installed by default, managed by `x-node-dns.service`, and advertised to Y-Node automatically.
 - **Yggdrasil peer management.** Automatic selection of public peers, availability checks and replacement of unstable nodes. Peers added manually are kept without automatic replacement.
 - **CLI.** Management of the server, clients, invites, quotas and peers from the command line.
 - **Updates and diagnostics.** New version checks, binary updates and a built-in check of the configuration and installation state.
@@ -63,7 +96,7 @@ Ubuntu 24.04 and Debian 12 are supported. Installation is performed as `root`:
 curl -fsSL https://raw.githubusercontent.com/MrKsey/x-node/main/install.sh | sudo bash
 ```
 
-The script is piped into `bash` on purpose: `sudo bash <(curl ...)` does not work, because `sudo` closes the extra file descriptor that the process substitution uses, and bash then fails with `/dev/fd/63: No such file or directory`. Add installer options after `-s --`, for example `... | sudo bash -s -- --yes`.
+Add installer options after `-s --`, for example `... | sudo bash -s -- --yes`.
 
 The installer downloads the current release, installs Yggdrasil and the X-Node components, configures network parameters and systemd services. During the process you can specify the node name, public address, peering parameters, web interface settings and whether the DNS server should run.
 
@@ -123,9 +156,9 @@ If inbound peers are not needed, use `--ygg-port 0`. In this mode the server onl
 
 ## Network ports and access
 
-By default the inbound peering port is TCP/443. In `wss` mode peering runs over WebSocket and nginx; the web interface can use the same external HTTPS port. In `tls` mode a direct TLS connection is used, and the web interface is usually available on a separate port.
+By default the inbound peering port is TCP/443. In `wss` mode peering runs over WebSocket and nginx; the web interface can use the same external HTTPS port. In `tls` mode the server accepts peers directly over TLS, without nginx, and the web panel opens on its own port.
 
-The SOCKS5 and API ports are bound to the server's Yggdrasil address and are not intended for direct access from the regular Internet. External access to the web interface depends on the chosen publication scheme.
+The SOCKS5 and API ports are bound to the server's Yggdrasil address and are not intended for direct access from the regular Internet.
 
 The current panel address can be obtained with:
 
@@ -138,7 +171,7 @@ sudo x-node web url
 X-Node can run [Alfis](https://github.com/Revertron/Alfis) as a DNS resolver for its clients. It listens on the Yggdrasil address of the exit and is reachable only through Yggdrasil:
 
 - `.ygg` names and other Yggdrasil names come from the Alfis zone;
-- ordinary names are forwarded to the upstream resolvers from `dns.forwarders` (two Quad9 addresses by default);
+- ordinary names are forwarded to the upstream resolvers from `dns.forwarders` (two AdGuard DNS addresses by default);
 - the Alfis web interface listens on loopback port `8082`, is protected by its own password and is opened through the dashboard proxy.
 
 The installer enables the server by default. It installs the `alfis` binary, writes `/etc/x-node/alfis.conf`, creates `/var/lib/x-node-dns` and enables `x-node-dns.service`. The unit runs as the `x-node` user with `CAP_NET_BIND_SERVICE` and a read-only filesystem except for its state directory.
@@ -157,9 +190,7 @@ sudo x-node dns off
 - the **DNS server** card on the dashboard: state, listen address, password and the same link;
 - `x-node status`: a short DNS section.
 
-The panel is proxied by the daemon under the sibling of the dashboard path: when the interface lives at `/<random>/web`, the panel is at `/<random>/dns/`. It opens on the same TLS endpoint and port as the dashboard, so no second public port is needed; the installer adds the nginx location for it. The proxy does not bypass the Alfis password.
-
-When the server is enabled, the status API reports `capabilities.dns = true` with `dnsAddress` and `dnsPort`. Y-Node reads them and offers the resolver under **Available servers** as **DNS from exit node**; the **DNS exit node** switch in the Y-Node exit settings puts it into **IN USE** with a lock. The `yggnode://` link does not carry the resolver: the app learns it from the status API, like quotas, so the link stays valid when DNS is turned on later.
+The panel is proxied by the daemon under the sibling of the dashboard path: when the interface lives at `/<random>/web`, the panel is at `/<random>/dns/`. It opens on the same TLS endpoint and port as the dashboard, so no second public port is needed; the installer adds the nginx location for it.
 
 The configuration lives in the `dns` section of `config.json`:
 
@@ -175,20 +206,11 @@ The configuration lives in the `dns` section of `config.json`:
 }
 ```
 
-`dns.listen` is derived from `listenAddress` and the DNS port; `dns.webListen` defaults to loopback and the panel is reached through the dashboard. Set them explicitly only when the resolver must bind another address. `dns.webPassword` is generated when the server is first enabled and is shown on the dashboard and in `/root/x-node-credentials.txt`.
-
 If the archive has no bundled binary and Alfis cannot be downloaded during the installation, the exit still installs and runs; the DNS card shows that Alfis is missing, and `x-node dns on` explains what to do after the binary is installed.
 
 ## Management
 
-X-Node provides a web interface and a CLI. The web panel includes the following sections:
-
-- **Dashboard** — server state, traffic statistics, peers, quotas, the DNS server and the main node parameters.
-- **Clients** — the list of registered clients, device details, statistics, access and limit management. The **Allow clients to change labels** switch (on by default) lets an app set its own label, up to 32 characters; the device name is used when the app does not send one.
-- **Invites** — creating and revoking invites, setting the expiry time and the number of registrations, viewing QR codes.
-- **Settings** — node, DNS server, access, limits, UDP, IPv6, public and manual peers, and web interface parameters.
-- **Configuration** — viewing and editing `config.json`, `yggdrasil.conf` and `alfis.conf` with validation before saving, and restart buttons for x-node, yggdrasil and the DNS server. The main configuration is shown with the dashboard overlay merged in, so saving it keeps the values from the Settings tab.
-- **Logs** — viewing the latest log entries, with a wrap-lines switch and a link to the built-in guide.
+X-Node provides a web interface and a CLI.
 
 Administrative operations such as applying configuration and restarting services from the web interface are handled by a separate `x-node-helper` service. It performs privileged actions over a Unix socket without giving the web process full root access.
 
@@ -231,6 +253,8 @@ sudo x-node ygg-patch revert       # put the stock Yggdrasil binary back
    sudo x-node invite
    ```
 
+   In the web panel the invite is created on the **Invites** tab with **Create invite**.
+
 3. In Y-Node open the **Exit node** section, add a profile and scan the QR code.
 4. Activate the exit node in the app.
 
@@ -238,15 +262,17 @@ An invite is intended for one-time registration. After registration the device i
 
 ### Y-Node Desktop
 
-1. Install [Y-Node Desktop](https://github.com/MrKsey/y-node-desktop) and connect to the Yggdrasil network. The desktop client works in proxy mode: the system proxy or an application points at `127.0.0.1:7890`.
+1. Install [Y-Node Desktop](https://github.com/MrKsey/y-node-desktop) and connect to the Yggdrasil network.
 2. Create an invite on the server:
 
    ```bash
    sudo x-node invite
    ```
 
+   In the web panel the invite is created on the **Invites** tab with **Create invite**.
+
 3. In Y-Node Desktop open **Exit node → Add link** and paste the `yggnode://exit` link printed by the command, or add the profile by address.
-4. Activate the exit node in the app and turn on the system proxy if the whole system should use it.
+4. Activate the exit node in the app.
 
 The registration flow is the same as on Android: the invite is redeemed through the tunnel and the device appears in the X-Node client list.
 
@@ -277,7 +303,7 @@ If the exit profile was deleted in Y-Node, there is no need to create a new invi
 sudo x-node allow link 201:1ba8:15c:b1be:7555:b3d7:7651:8e2e
 ```
 
-The command prints the same QR code and `yggnode://` link, but without an invite: the exit recognises the device by its Yggdrasil address. The same QR code and link are available in the web interface on the **Clients** tab with the **QR / link** button. In Y-Node, import the link with **Exit nodes → Import from link** or scan the QR code; the app fetches an API token from the exit on its own. Without a token the profile still works as a plain SOCKS5 proxy.
+The command prints the same QR code and `yggnode://` link, but without an invite: the exit recognises the device by its Yggdrasil address. In the web panel open the **Clients** tab, find the device by address or label and press **QR / link**. In Y-Node, import the link with **Exit nodes → Import from link** or scan the QR code; the app fetches an API token from the exit on its own. Without a token the profile still works as a plain SOCKS5 proxy.
 
 ### Other SOCKS5 clients
 
@@ -331,20 +357,20 @@ How to connect:
 
    The installer prints the same values at the end of the installation.
 
-5. **Set the proxy in the client.** Type SOCKS5, host — the server's Yggdrasil address, port — from `x-node status`, leave the username and password empty. Turn on remote DNS resolution (called "SOCKS5h", "remote DNS" or "proxy DNS" depending on the program), otherwise domain names are resolved on the client and some sites will not open.
+5. **Set the proxy in the client.** Type SOCKS5, host — the server's Yggdrasil address, port — from `x-node status`, leave the username and password empty. If the program supports remote DNS resolution (called "SOCKS5h", "remote DNS" or "proxy DNS" depending on the program), turn it on: the server then resolves the names.
 
 6. **Check the connection.** From the command line:
 
    ```bash
-   curl --socks5-hostname "[200:1234:5678:9abc:def0:1234:5678:9abc]:1080" https://ifconfig.me
+   curl --socks5 "[200:1234:5678:9abc:def0:1234:5678:9abc]:1080" https://ifconfig.me
    ```
 
-   The command must return the public IPv4 or IPv6 address of the X-Node server, not your provider's address. In a browser, set the SOCKS5 proxy to `[200:1234:5678:9abc:def0:1234:5678:9abc]:1080` with no credentials and open `https://ifconfig.me` — the address must match the server's public address.
+   The command must return the public IPv4 or IPv6 address of the X-Node server, not your provider's address. In a browser, set the SOCKS5 proxy to `[200:1234:5678:9abc:def0:1234:5678:9abc]:1080` with no credentials and open `https://ifconfig.me` — the address must match the server's public address. If `--socks5-hostname` (remote name resolution through the proxy) returns `upstream request timeout`, use `--socks5`: the client resolves the name itself.
 
    For programs that read environment variables:
 
    ```bash
-   export ALL_PROXY="socks5h://[200:1234:5678:9abc:def0:1234:5678:9abc]:1080"
+   export ALL_PROXY="socks5://[200:1234:5678:9abc:def0:1234:5678:9abc]:1080"
    ```
 
 If the connection does not come up, check in order: whether Yggdrasil runs on the client and the server address answers (`ping6 200:1234:5678:9abc:def0:1234:5678:9abc`, on Windows `ping -6`), whether the client address is in `sudo x-node allow list`, and whether the address and port in the proxy settings match. `sudo x-node doctor` shows the overall server health.
@@ -365,7 +391,7 @@ sudo x-node quota reset <address>
 
 Volume values support decimal units (`MB`, `GB`) and binary ones (`MiB`, `GiB`, `TiB`). Speed is set in `Kbps`, `Mbps` or `Gbps`. A zero value means no limit.
 
-The volume limit is checked when a new TCP connection or UDP association is created. Already established connections are not dropped when the quota is reached. The speed limit applies to the client's traffic as a whole, not to each connection separately.
+In the web panel the limits live on the **Clients** tab: the **Edit** button of a client opens its daily and monthly caps, download and upload speed. The **Default quota** form there sets the limits for every client without its own.
 
 ## Updating and removal
 
@@ -375,7 +401,7 @@ Updating from a directory with the archive of a new version:
 sudo ./install.sh --upgrade --yes
 ```
 
-The update replaces the X-Node binaries and keeps the configuration, clients, invites, quotas, traffic counters and the peer list. The root helper repairs `x-node.service` when it starts: the old `Requires=yggdrasil.service` becomes `Wants=yggdrasil.service`, `PartOf=yggdrasil.service` is dropped, and every other line stays as it is, so stopping yggdrasil no longer stops x-node. Run `sudo systemctl restart x-node-helper` to apply the repair right away.
+The update replaces the X-Node binaries and keeps the configuration, clients, invites, quotas, traffic counters and the peer list.
 
 You can also check for a new version and upgrade via the CLI:
 
@@ -383,6 +409,8 @@ You can also check for a new version and upgrade via the CLI:
 x-node update check
 sudo x-node update upgrade
 ```
+
+The dashboard has an **Update** card with an **Upgrade to …** button: it downloads the release archive, verifies the checksum and restarts the service. The web panel has no removal button, so removal runs as a script.
 
 Removal runs as a single command, just like the installation:
 
