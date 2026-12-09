@@ -42,8 +42,10 @@ How traffic flows for both types of clients:
 
 ## Quick start
 
-> [!TIP]
+> [!IMPORTANT]
 > A short path from an empty server to a connected client. The sections below explain every step in detail.
+
+### Installation
 
 1. **Rent a VPS.** Any provider works. The minimum is 1 vCPU and 1 GB of RAM; Ubuntu 24.04 and Debian 12 are supported. A domain name is optional.
 
@@ -69,9 +71,19 @@ How traffic flows for both types of clients:
 
 6. **Allow a client without an invite.** The Yggdrasil address of the client can be allowed directly: `sudo x-node allow add <address> -label "name"`. In the web panel use the **Add a client by address** form on the **Clients** tab.
 
-7. **Update the server.** `sudo ./install.sh --upgrade --yes` from the directory with the new release archive, or `sudo x-node update upgrade`. The dashboard has an **Update** card with an upgrade button.
+### Updating the server
 
-8. **Remove the server.** `curl -fsSL https://raw.githubusercontent.com/MrKsey/x-node/main/uninstall.sh | sudo bash`. The web panel has no removal button.
+```bash
+sudo x-node update upgrade
+```
+
+The dashboard has an **Update** card with an upgrade button.
+
+### Removing the server
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MrKsey/x-node/main/uninstall.sh | sudo bash
+```
 
 ---
 
@@ -365,7 +377,7 @@ How to connect:
    curl --socks5 "[200:1234:5678:9abc:def0:1234:5678:9abc]:1080" https://ifconfig.me
    ```
 
-   The command must return the public IPv4 or IPv6 address of the X-Node server, not your provider's address. In a browser, set the SOCKS5 proxy to `[200:1234:5678:9abc:def0:1234:5678:9abc]:1080` with no credentials and open `https://ifconfig.me` — the address must match the server's public address. If `--socks5-hostname` (remote name resolution through the proxy) returns `upstream request timeout`, use `--socks5`: the client resolves the name itself.
+   The command must return the public IPv4 or IPv6 address of the X-Node server, not your provider's address. In a browser, set the SOCKS5 proxy to `[200:1234:5678:9abc:def0:1234:5678:9abc]:1080` with no credentials and open `https://ifconfig.me` — the address must match the server's public address.
 
    For programs that read environment variables:
 
@@ -410,7 +422,7 @@ x-node update check
 sudo x-node update upgrade
 ```
 
-The dashboard has an **Update** card with an **Upgrade to …** button: it downloads the release archive, verifies the checksum and restarts the service. The web panel has no removal button, so removal runs as a script.
+The dashboard has an **Update** card with an **Upgrade to …** button: it downloads the release archive, verifies the checksum and restarts the service.
 
 Removal runs as a single command, just like the installation:
 
