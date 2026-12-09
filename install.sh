@@ -281,10 +281,11 @@ Options:
   --ygg-deb PATH        install Yggdrasil from a local .deb instead of GitHub
   --ygg-conf PATH       path to yggdrasil.conf (default: auto-detect)
   --no-ygg-patch        leave the Yggdrasil binary untouched. By default the
-                        installer raises the peer timeout from 3 to 10 seconds,
-                        so an exit node keeps a sleeping phone connected. The
-                        original binary is kept in /var/backups/yggdrasil.upstream
-                        and the package is held with apt-mark.
+                        installer raises the peer timeout from 3 seconds to
+                        30 minutes (1800 s), so an exit node keeps a sleeping
+                        phone connected. The original binary is kept in
+                        /var/backups/yggdrasil.upstream and the package is held
+                        with apt-mark.
   --ygg-patch           patch the binary again after an earlier --no-ygg-patch
                         or a revert in the dashboard.
   --bin-dir DIR         directory with x-node and x-node-peerprobe
@@ -771,14 +772,15 @@ Every question has a default in brackets: press Enter to accept it.
                  replaced.
   --no-peer-replace  keep a dead or slow public peer instead of swapping it for
                  a better one from the public list.
-  --ygg-patch    raise the Yggdrasil peer timeout from 3 to 10 seconds. The
-                 Debian build closes a peer link after three seconds without a
-                 packet, and a phone that turned its screen off cannot answer
-                 that fast, so the exit keeps dropping idle clients. The
-                 original binary is kept in /var/backups/yggdrasil.upstream and
-                 can be restored at any time. On by default, also on --upgrade;
-                 a node that was installed without the patch keeps that choice
-                 until --ygg-patch is given.
+  --ygg-patch    raise the Yggdrasil peer timeout from 3 seconds to 30 minutes
+                 (1800 s). The Debian build closes a peer link after three
+                 seconds without a packet, and a phone that turned its screen
+                 off cannot answer that fast, so the exit keeps dropping idle
+                 clients. The original binary is kept in
+                 /var/backups/yggdrasil.upstream and can be restored at any
+                 time. On by default, also on --upgrade; a node that was
+                 installed without the patch keeps that choice until
+                 --ygg-patch is given.
   --no-ygg-patch leave the Yggdrasil binary exactly as the package shipped it.
   --firewall     install the optional nftables rules (a second line of
                  defence around the SOCKS5/API ports).
@@ -837,7 +839,7 @@ EOF
     if [ "$YGG_PATCH_SET" -eq 0 ]; then
         patch_default="Y/n"
         [ "$YGG_PATCH" -eq 1 ] || patch_default="y/N"
-        read -r -p "Patch Yggdrasil so sleeping phones stay connected (peer timeout 3 -> 10 s)? [$patch_default]: " answer
+        read -r -p "Patch Yggdrasil so sleeping phones stay connected (peer timeout 3 s -> 30 min)? [$patch_default]: " answer
         case "$answer" in
             n|N|no|NO)    YGG_PATCH=0 ;;
             y|Y|yes|YES)  YGG_PATCH=1 ;;

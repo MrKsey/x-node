@@ -48,7 +48,11 @@ How traffic flows for both types of clients:
 >
 > ### Installation
 >
-> 1. **Rent a VPS.** Any provider works. The minimum is 1 vCPU and 1 GB of RAM; Ubuntu 24.04 and Debian 12 are supported. A domain name is optional.
+> 1. **Rent a VPS.** Any provider works. The minimum is 1 vCPU and 1 GB of RAM; Ubuntu 24.04 and Debian 12 are supported. A domain name is optional. Right after the deployment, update the system and reboot the server:
+>
+>    ```bash
+>    sudo apt update && sudo apt upgrade -y && sudo reboot
+>    ```
 >
 > 2. **Install X-Node.** Run on the server:
 >
