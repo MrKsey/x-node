@@ -40,50 +40,51 @@ How traffic flows for both types of clients:
    Yggdrasil, IPv6, encryption                     outbound IPv4/IPv6
 ```
 
-## Quick start
+---
 
-> [!TIP]
+> ## Quick start
+>
 > A short path from an empty server to a connected client. The sections below explain every step in detail.
-
-### Installation
-
-1. **Rent a VPS.** Any provider works. The minimum is 1 vCPU and 1 GB of RAM; Ubuntu 24.04 and Debian 12 are supported. A domain name is optional.
-
-2. **Install X-Node.** Run on the server:
-
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/MrKsey/x-node/main/install.sh | sudo bash
-   ```
-
-   Press Enter on every installer question to keep the default. At the end it prints the web panel address and the administrator password. The same values are saved to `/root/x-node-credentials.txt`.
-
-3. **Open the web panel.** The installer prints the address; later it can be obtained with `sudo x-node web url`. The administrator password is in `/root/x-node-credentials.txt`.
-
-4. **Create an invite.**
-   - From the command line: `sudo x-node invite`. It prints a QR code and a `yggnode://exit` link.
-   - In the web panel: the **Invites** tab → **Create invite**.
-
-5. **Connect a client.**
-   - Y-Node (Android): the **Exit node** section → add a profile → scan the QR code or paste the link.
-   - Y-Node Desktop: **Exit node → Add link** → paste the `yggnode://exit` link or add the profile by address.
-
-   After registration the device appears in the X-Node client list.
-
-6. **Allow a client without an invite.** The Yggdrasil address of the client can be allowed directly: `sudo x-node allow add <address> -label "name"`. In the web panel use the **Add a client by address** form on the **Clients** tab.
-
-### Updating the server
-
-```bash
-sudo x-node update upgrade
-```
-
-The dashboard has an **Update** card with an upgrade button.
-
-### Removing the server
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/MrKsey/x-node/main/uninstall.sh | sudo bash
-```
+>
+> ### Installation
+>
+> 1. **Rent a VPS.** Any provider works. The minimum is 1 vCPU and 1 GB of RAM; Ubuntu 24.04 and Debian 12 are supported. A domain name is optional.
+>
+> 2. **Install X-Node.** Run on the server:
+>
+>    ```bash
+>    curl -fsSL https://raw.githubusercontent.com/MrKsey/x-node/main/install.sh | sudo bash
+>    ```
+>
+>    Press Enter on every installer question to keep the default. At the end it prints the web panel address and the administrator password. The same values are saved to `/root/x-node-credentials.txt`.
+>
+> 3. **Open the web panel.** The installer prints the address; later it can be obtained with `sudo x-node web url`. The administrator password is in `/root/x-node-credentials.txt`.
+>
+> 4. **Create an invite.**
+>    - From the command line: `sudo x-node invite`. It prints a QR code and a `yggnode://exit` link.
+>    - In the web panel: the **Invites** tab → **Create invite**.
+>
+> 5. **Connect a client.**
+>    - Y-Node (Android): the **Exit node** section → add a profile → scan the QR code or paste the link.
+>    - Y-Node Desktop: **Exit node → Add link** → paste the `yggnode://exit` link or add the profile by address.
+>
+>    After registration the device appears in the X-Node client list.
+>
+> 6. **Allow a client without an invite.** The Yggdrasil address of the client can be allowed directly: `sudo x-node allow add <address> -label "name"`. In the web panel use the **Add a client by address** form on the **Clients** tab.
+>
+> ### Updating the server
+>
+> ```bash
+> sudo x-node update upgrade
+> ```
+>
+> The dashboard has an **Update** card with an upgrade button.
+>
+> ### Removing the server
+>
+> ```bash
+> curl -fsSL https://raw.githubusercontent.com/MrKsey/x-node/main/uninstall.sh | sudo bash
+> ```
 
 ---
 
