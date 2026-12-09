@@ -42,7 +42,7 @@ How traffic flows for both types of clients:
 
 ## Quick start
 
-> [!IMPORTANT]
+> [!TIP]
 > A short path from an empty server to a connected client. The sections below explain every step in detail.
 
 ### Installation
