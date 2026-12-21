@@ -418,7 +418,7 @@ Updating from a directory with the archive of a new version:
 sudo ./install.sh --upgrade --yes
 ```
 
-The update replaces the X-Node binaries and keeps the configuration, clients, invites, quotas, traffic counters and the peer list.
+The update replaces the X-Node binaries, installs the Yggdrasil package the release is built for (0.5.16) and re-applies the peer timeout patch, keeping the configuration, clients, invites, quotas, traffic counters and the peer list.
 
 You can also check for a new version and upgrade via the CLI:
 
@@ -427,7 +427,7 @@ x-node update check
 sudo x-node update upgrade
 ```
 
-The dashboard has an **Update** card with an **Upgrade to …** button: it downloads the release archive, verifies the checksum and restarts the service.
+The dashboard has an **Update** card with an **Upgrade to …** button: it downloads the release archive, verifies the checksum and restarts the service. The card also shows the installed Yggdrasil version next to the one the release expects; when X-Node is already the latest release but Yggdrasil is still the old package, the card offers **Upgrade Yggdrasil to …** (the same step is `sudo x-node update ygg`).
 
 Removal runs as a single command, just like the installation:
 

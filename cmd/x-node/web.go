@@ -78,6 +78,11 @@ type webServer struct {
 	updateCheckedAt time.Time
 	updateRunning   bool
 	updateError     string
+	// The Yggdrasil step of the upgrade: it is started from the Update card
+	// when X-Node is already the latest release, and by the start-up sync
+	// right after an in-place upgrade.
+	yggRunning bool
+	yggError   string
 }
 
 func newWebServer(cfg Config, configPath string, live *settings, store *Store, tracker *runtimeTracker,
@@ -497,6 +502,8 @@ func (w *webServer) serveAPI(rw http.ResponseWriter, r *http.Request, route stri
 		w.handleUpdateGet(rw, r)
 	case route == "update" && r.Method == http.MethodPost:
 		w.handleUpdatePost(rw, r)
+	case route == "update/ygg" && r.Method == http.MethodPost:
+		w.handleUpdateYggPost(rw, r)
 	case route == "config" && r.Method == http.MethodGet:
 		w.handleConfigGet(rw, r)
 	case route == "config" && r.Method == http.MethodPut:

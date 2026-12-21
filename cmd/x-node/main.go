@@ -202,6 +202,10 @@ func cmdServe(args []string) error {
 	// Align it once in the background instead of waiting for the operator to
 	// toggle the DNS switch.
 	go syncInstalledDNSConfig(cfg, log)
+	// A node upgraded from a release whose updater replaced only the X-Node
+	// binaries still runs the old Yggdrasil package; the new daemon brings it
+	// to the release it expects right after the upgrade.
+	go syncInstalledYggdrasil(web, log)
 	go func() {
 		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()

@@ -625,6 +625,7 @@ async function render() {
         drawSystemCharts();
       }
       if (state.update && state.update.running) pollUpdateUpgrade();
+      if (state.update && state.update.yggRunning) pollYggUpgrade();
       // The update check talks to GitHub and can take its own time. It must
       // not hold the first paint: the card shows the last known answer and
       // the dashboard is repainted once a fresh one arrives.
@@ -638,6 +639,7 @@ async function render() {
           renderDashboard();
           // An upgrade started from another tab keeps running: follow it.
           if (state.update && state.update.running) pollUpdateUpgrade();
+          if (state.update && state.update.yggRunning) pollYggUpgrade();
         });
     } else if (state.view === "clients") {
       await Promise.all([loadClients(), loadSettings()]);
@@ -917,26 +919,41 @@ function updateCardHtml(status) {
     </div>`;
   }
   const running = Boolean(update.running);
+  const yggRunning = Boolean(update.yggRunning);
+  const yggOutdated = Boolean(update.yggOutdated);
   const checkFailed = Boolean(update.error && !update.latest);
   const latest = update.latest || "—";
   let statePill;
   if (running) {
     statePill = '<span class="spinner"></span>upgrading…';
+  } else if (yggRunning) {
+    statePill = '<span class="spinner"></span>upgrading Yggdrasil…';
   } else if (update.available) {
     statePill = '<span class="pill warn">update available</span>';
+  } else if (yggOutdated) {
+    statePill = '<span class="pill warn">Yggdrasil update available</span>';
   } else if (checkFailed) {
     statePill = '<span class="pill bad">check failed</span>';
   } else {
     statePill = '<span class="pill ok">up to date</span>';
   }
-  const canUpgrade = update.available && update.canUpgrade && update.helper && !running;
-  let hint = "The updater downloads the release archive from GitHub, verifies its SHA-256 checksum and replaces the binaries. The service restarts automatically.";
+  const busy = running || yggRunning;
+  const canUpgrade = update.available && update.canUpgrade && update.helper && !busy;
+  const canUpgradeYgg = yggOutdated && update.helper && !busy;
+  // The Yggdrasil row is shown only when the release check knows the expected
+  // version: a daemon of an older release does not report it at all.
+  const yggRow = update.yggTarget
+    ? `<tr><th>Yggdrasil</th><td class="right mono">${escapeHtml(update.yggVersion || "—")}${yggOutdated ? " → " + escapeHtml(update.yggTarget) : ""}</td></tr>`
+    : "";
+  let hint = "The updater downloads the release archive from GitHub, verifies its SHA-256 checksum and replaces the binaries; the Yggdrasil package the release expects is installed too. The service restarts automatically.";
   if (checkFailed) {
     hint = "The release check could not reach GitHub. Press \"Check again\" to retry.";
   } else if (update.available && !update.canUpgrade) {
     hint = "The latest release has no archive for this platform. Update from the release page on GitHub.";
   } else if (!update.helper) {
     hint = "The root helper is not installed, so the dashboard cannot install the release. Run \"sudo x-node update upgrade\" on the server.";
+  } else if (yggOutdated && !update.available) {
+    hint = "This X-Node release is built for Yggdrasil " + update.yggTarget + ". The button installs that package, re-applies the peer timeout patch and restarts yggdrasil.";
   }
   return `<div class="card section">
     <header>
@@ -946,15 +963,18 @@ function updateCardHtml(status) {
     <table class="facts">
       <tr><th>Installed</th><td class="right mono">${escapeHtml(update.current || status.version || "—")}</td></tr>
       <tr><th>Latest release</th><td class="right mono">${escapeHtml(latest)}</td></tr>
+      ${yggRow}
       <tr><th>Status</th><td class="right">${statePill}</td></tr>
     </table>
     <div class="actions">
-      <button class="btn small" data-update-check ${running ? "disabled" : ""}>Check again</button>
+      <button class="btn small" data-update-check ${busy ? "disabled" : ""}>Check again</button>
       ${canUpgrade ? `<button class="btn primary small" data-update-upgrade>Upgrade to ${escapeHtml(latest)}</button>` : ""}
+      ${canUpgradeYgg ? `<button class="btn ${canUpgrade ? "" : "primary "}small" data-update-ygg>Upgrade Yggdrasil to ${escapeHtml(update.yggTarget)}</button>` : ""}
       ${update.url ? `<a class="btn small" href="${escapeHtml(update.url)}" target="_blank" rel="noopener noreferrer">Release notes</a>` : ""}
     </div>
     <p class="hint">${escapeHtml(hint)}</p>
     ${update.error ? `<p class="error">${escapeHtml(update.error)}</p>` : ""}
+    ${update.yggError ? `<p class="error">${escapeHtml(update.yggError)}</p>` : ""}
   </div>`;
 }
 
@@ -1039,7 +1059,9 @@ function wireDashboard() {
         renderDashboard();
         toast(state.update && state.update.available
           ? "Update available: " + state.update.latest
-          : "x-node is up to date");
+          : state.update && state.update.yggOutdated
+            ? "Yggdrasil update available: " + state.update.yggTarget
+            : "x-node is up to date");
       } catch (err) {
         toast(err.message, true);
         renderDashboard();
@@ -1064,6 +1086,60 @@ function wireDashboard() {
         renderDashboard();
       }
     });
+  }
+  const updateYgg = $("[data-update-ygg]");
+  if (updateYgg) {
+    updateYgg.addEventListener("click", async () => {
+      const target = (state.update && state.update.yggTarget) || "the expected release";
+      if (!confirm("Upgrade Yggdrasil to " + target + "? The yggdrasil service restarts and open tunnels reconnect.")) return;
+      updateYgg.disabled = true;
+      updateYgg.innerHTML = '<span class="spinner"></span>Starting…';
+      try {
+        await api("POST", "api/update/ygg");
+        state.update.yggRunning = true;
+        state.update.yggError = "";
+        renderDashboard();
+        toast("Yggdrasil upgrade started");
+        pollYggUpgrade();
+      } catch (err) {
+        toast(err.message, true);
+        renderDashboard();
+      }
+    });
+  }
+}
+
+// pollYggUpgrade follows the Yggdrasil package upgrade. Unlike the X-Node
+// upgrade the daemon keeps running, so the poll only waits for the helper to
+// finish and then reloads the peer state to show the new version.
+async function pollYggUpgrade() {
+  if (state.yggPolling) return;
+  state.yggPolling = true;
+  try {
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      try {
+        await loadUpdate(false);
+      } catch (_) {
+        continue;
+      }
+      if (!state.update || !state.update.yggRunning) break;
+    }
+    if (state.view !== "dashboard") return;
+    try {
+      await loadPeers();
+    } catch (_) {
+      // The peer state only refreshes the Yggdrasil card; the Update card
+      // below is painted from the answer that already arrived.
+    }
+    renderDashboard();
+    if (state.update && state.update.yggError) {
+      toast("Yggdrasil upgrade failed: " + state.update.yggError, true);
+    } else if (state.update && state.update.yggVersion) {
+      toast("Yggdrasil updated to " + state.update.yggVersion);
+    }
+  } finally {
+    state.yggPolling = false;
   }
 }
 

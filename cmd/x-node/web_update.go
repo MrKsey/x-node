@@ -57,11 +57,70 @@ func (w *webServer) handleUpdateGet(rw http.ResponseWriter, r *http.Request) {
 	w.updateMu.Lock()
 	info.Helper = requestHelperInstalled()
 	info.Running = w.updateRunning
+	info.YggRunning = w.yggRunning
 	if info.Error == "" {
 		info.Error = w.updateError
 	}
+	if info.YggError == "" {
+		info.YggError = w.yggError
+	}
 	w.updateMu.Unlock()
+	// The Yggdrasil state is local and changes right after the upgrade, so it
+	// is read fresh on every request instead of riding the cached GitHub answer.
+	info.YggVersion, info.YggTarget, info.YggOutdated = yggUpdateState()
 	writeJSON(rw, http.StatusOK, info)
+}
+
+// handleUpdateYggPost upgrades the Yggdrasil package to the release this
+// X-Node build expects. It covers a node whose X-Node is already the latest
+// release but whose Yggdrasil is still the older package: an upgrade from a
+// release whose updater replaced only the X-Node binaries, or a Yggdrasil
+// step that failed and is being repeated.
+func (w *webServer) handleUpdateYggPost(rw http.ResponseWriter, r *http.Request) {
+	if !requestHelperInstalled() {
+		writeJSON(rw, http.StatusConflict, errorResponse{
+			Error:   "helper_missing",
+			Message: "The root helper is not installed; run \"sudo x-node update ygg\" on the server",
+		})
+		return
+	}
+	installed, target, outdated := yggUpdateState()
+	if !outdated {
+		message := "Yggdrasil is already up to date"
+		if installed != "" {
+			message = "Yggdrasil " + installed + " is already the expected release"
+		}
+		writeJSON(rw, http.StatusBadRequest, errorResponse{Error: "already_latest", Message: message})
+		return
+	}
+	w.updateMu.Lock()
+	if w.yggRunning || w.updateRunning {
+		w.updateMu.Unlock()
+		writeJSON(rw, http.StatusConflict, errorResponse{Error: "already_running", Message: "An upgrade is already running"})
+		return
+	}
+	w.yggRunning = true
+	w.yggError = ""
+	w.updateMu.Unlock()
+	w.log.info("web: upgrading yggdrasil %s to %s", installed, target)
+	writeJSON(rw, http.StatusAccepted, map[string]any{
+		"ok": true, "upgrading": true, "from": installed, "to": target,
+	})
+
+	go func() {
+		out, err := runHelper(helperRequest{Action: "ygg-upgrade"})
+		w.updateMu.Lock()
+		w.yggRunning = false
+		if err != nil {
+			w.yggError = err.Error()
+			w.updateMu.Unlock()
+			w.log.warn("web: yggdrasil upgrade failed: %v", err)
+			return
+		}
+		w.yggError = ""
+		w.updateMu.Unlock()
+		w.log.info("web: yggdrasil upgrade finished: %s", out)
+	}()
 }
 
 // handleUpdatePost starts an upgrade through the root helper. The answer is
@@ -76,7 +135,7 @@ func (w *webServer) handleUpdatePost(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.updateMu.Lock()
-	if w.updateRunning {
+	if w.updateRunning || w.yggRunning {
 		w.updateMu.Unlock()
 		writeJSON(rw, http.StatusConflict, errorResponse{Error: "already_running", Message: "An upgrade is already running"})
 		return
@@ -101,6 +160,11 @@ func (w *webServer) handleUpdatePost(rw http.ResponseWriter, r *http.Request) {
 	}
 
 	w.updateMu.Lock()
+	if w.updateRunning || w.yggRunning {
+		w.updateMu.Unlock()
+		writeJSON(rw, http.StatusConflict, errorResponse{Error: "already_running", Message: "An upgrade is already running"})
+		return
+	}
 	w.updateRunning = true
 	w.updateError = ""
 	w.updateMu.Unlock()

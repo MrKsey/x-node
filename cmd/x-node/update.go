@@ -64,6 +64,15 @@ type updateInfo struct {
 	Helper      bool   `json:"helper,omitempty"`
 	Running     bool   `json:"running,omitempty"`
 	Error       string `json:"error,omitempty"`
+	// The Yggdrasil package next to the X-Node build: what is installed, what
+	// this release expects and whether the installed one is older. The upgrade
+	// installs the expected release; the separate action covers a node whose
+	// X-Node is already the latest release but whose Yggdrasil is still old.
+	YggVersion  string `json:"yggVersion,omitempty"`
+	YggTarget   string `json:"yggTarget,omitempty"`
+	YggOutdated bool   `json:"yggOutdated,omitempty"`
+	YggRunning  bool   `json:"yggRunning,omitempty"`
+	YggError    string `json:"yggError,omitempty"`
 
 	assetURL    string
 	checksumURL string
@@ -110,6 +119,7 @@ func checkForUpdate(ctx context.Context, current string) (*updateInfo, error) {
 		URL:       release.HTMLURL,
 		Notes:     strings.TrimSpace(release.Body),
 	}
+	info.YggVersion, info.YggTarget, info.YggOutdated = yggUpdateState()
 	if !release.PublishedAt.IsZero() {
 		info.PublishedAt = release.PublishedAt.Format(time.RFC3339)
 	}
@@ -216,8 +226,9 @@ func compareVersions(a, b []int) int {
 }
 
 // upgradeInstalled downloads, verifies and installs the latest release. It
-// returns the version it replaced and the version it installed.
-func upgradeInstalled(ctx context.Context, current string, logf func(string, ...any)) (string, string, error) {
+// returns the version it replaced and the version it installed. When restart
+// is true, the services that have to run the new files are restarted.
+func upgradeInstalled(ctx context.Context, current string, logf func(string, ...any), restart bool) (string, string, error) {
 	if runtime.GOOS != "linux" {
 		return current, "", errors.New("releases are only published for Linux")
 	}
@@ -298,6 +309,16 @@ func upgradeInstalled(ctx context.Context, current string, logf func(string, ...
 		if err := writeFileAs(filepath.Join(dir, name), raw, 0o755, ""); err != nil {
 			return current, "", fmt.Errorf("install %s: %w", name, err)
 		}
+	}
+	// The Yggdrasil package belongs to the release as well: a release built
+	// for a newer Yggdrasil must not leave the node on the old package while
+	// the dashboard shows the old version. The step runs through the binary
+	// that was just installed, because this process may be the previous
+	// release and its patch table does not know the new Yggdrasil build.
+	if err := upgradeYggWithNewBinary(ctx, filepath.Join(dir, "x-node"), logf, restart); err != nil {
+		// X-Node itself is already replaced and works with the old Yggdrasil:
+		// the step is repeated from the Update card or with "x-node update ygg".
+		logf("Yggdrasil was not upgraded: %v", err)
 	}
 	return current, info.Latest, nil
 }
@@ -474,8 +495,10 @@ func cmdUpdate(args []string) error {
 		return cmdUpdateCheck(args)
 	case "upgrade":
 		return cmdUpdateUpgrade(args)
+	case "ygg":
+		return cmdUpdateYgg(args)
 	default:
-		return fmt.Errorf("unknown update action %q (use check or upgrade)", action)
+		return fmt.Errorf("unknown update action %q (use check, upgrade or ygg)", action)
 	}
 }
 
@@ -496,6 +519,14 @@ func cmdUpdateCheck(args []string) error {
 	}
 	fmt.Printf("Current version: %s\n", info.Current)
 	fmt.Printf("Latest release:  %s\n", info.Latest)
+	switch {
+	case info.YggVersion == "":
+		fmt.Printf("Yggdrasil:       not found (this release expects %s)\n", info.YggTarget)
+	case info.YggOutdated:
+		fmt.Printf("Yggdrasil:       %s (this release expects %s; run \"sudo x-node update ygg\")\n", info.YggVersion, info.YggTarget)
+	default:
+		fmt.Printf("Yggdrasil:       %s\n", info.YggVersion)
+	}
 	if info.Available {
 		fmt.Printf("A newer release is available: %s\n", info.URL)
 		fmt.Println("Run \"x-node update upgrade\" as root to install it.")
@@ -519,7 +550,7 @@ func cmdUpdateUpgrade(args []string) error {
 			fmt.Printf(format+"\n", values...)
 		}
 	}
-	from, to, err := upgradeInstalled(ctx, daemonVersion, logf)
+	from, to, err := upgradeInstalled(ctx, daemonVersion, logf, !*noRestart)
 	if err != nil {
 		return err
 	}

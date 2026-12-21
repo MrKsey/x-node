@@ -270,6 +270,8 @@ func helperDispatch(request helperRequest) (any, error) {
 		return helperDNSSync(*request.Enabled, request.Content)
 	case "upgrade":
 		return helperUpgrade()
+	case "ygg-upgrade":
+		return helperYggUpgrade()
 	case "ygg-patch-status":
 		return yggPatchAnswerFor(yggPatchInspect(yggBinaryPath())), nil
 	case "ygg-patch-apply":
@@ -529,7 +531,7 @@ func helperUpgrade() (any, error) {
 	defer cancel()
 	from, to, err := upgradeInstalled(ctx, daemonVersion, func(format string, values ...any) {
 		fmt.Fprintf(os.Stderr, format+"\n", values...)
-	})
+	}, true)
 	if err != nil {
 		return nil, err
 	}

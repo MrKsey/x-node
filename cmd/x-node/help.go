@@ -291,6 +291,7 @@ fails, so the command is usable from monitoring.`,
 		Usage: []string{
 			"x-node update check [-json]",
 			"x-node update upgrade [-json] [-no-restart]",
+			"x-node update ygg [-json] [-no-restart]",
 		},
 		Details: `"update check" asks GitHub for the latest release and compares it with the
 running build. "update upgrade" downloads the archive that matches the machine,
@@ -299,19 +300,29 @@ version and replaces /usr/local/bin/x-node and x-node-peerprobe. The previous
 binary is kept in /var/backups. The configuration and the state directory are
 not touched.
 
-The upgrade needs root because it writes the installed binaries. The web
-interface uses the same code through the root helper, so an operator can upgrade
-from the dashboard without a shell.`,
+The release is built for a fixed Yggdrasil version, so "update upgrade" also
+installs that Yggdrasil Debian package when the node runs an older one (the
+same package install.sh installs) and re-applies the peer timeout patch when the
+node was patched before. "update ygg" does only that Yggdrasil step, for a node
+whose X-Node is already the latest release but whose Yggdrasil package is still
+old. The web interface uses the same code through the root helper, so an
+operator can upgrade from the dashboard without a shell; the daemon also runs
+the Yggdrasil step once right after an upgrade that replaced only the X-Node
+binaries.
+
+The upgrade needs root because it writes the installed binaries and installs
+the Yggdrasil package.`,
 		Flags: []flagHelp{
 			{Flag: "-json", Default: "off", Text: "print JSON instead of text"},
-			{Flag: "-no-restart", Default: "off", Text: "replace the binaries without restarting the services (upgrade only)"},
+			{Flag: "-no-restart", Default: "off", Text: "replace the binaries without restarting the services (upgrade and ygg)"},
 		},
 		Examples: []string{
 			"x-node update check",
 			"x-node update check -json",
 			"sudo x-node update upgrade",
+			"sudo x-node update ygg",
 		},
-		SeeAlso: []string{"version", "status"},
+		SeeAlso: []string{"version", "status", "ygg-patch"},
 	},
 	"web": {
 		Name:    "web",

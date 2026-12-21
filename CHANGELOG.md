@@ -4,6 +4,14 @@ All notable changes to X-Node are documented here. The format is based on [Keep 
 
 The release workflow publishes the section of the tag as the GitHub release body, so every release has a short human-readable summary of what changed. Keep each bullet on a single line: GitHub turns every newline in a release body into a hard break, so a wrapped bullet would render as a narrow column instead of using the full width.
 
+## [1.7.46] — 2026-12-21
+
+### Fixed
+
+- **Upgrading X-Node now upgrades Yggdrasil too.** The in-place upgrade replaced only `/usr/local/bin/x-node` and `x-node-peerprobe`, so a node updated from the dashboard kept the old Yggdrasil package and the Yggdrasil card still showed 0.5.15; the upgrade now installs the Debian package of the release this build expects (0.5.16), re-applies the peer timeout patch with the timeout the node already uses and restarts yggdrasil.
+- **The Update card shows the Yggdrasil version next to the expected one.** When X-Node is already the latest release but Yggdrasil is older, the card offers **Upgrade Yggdrasil to 0.5.16** (`sudo x-node update ygg` does the same), and a daemon that was just replaced by an upgrade from an older release runs that step once by itself in the background.
+- **`x-node update check` reports the installed and expected Yggdrasil versions**, and `x-node update ygg` upgrades only the Yggdrasil package without touching the X-Node binaries.
+
 ## [1.7.45] — 2026-12-21
 
 ### Changed
