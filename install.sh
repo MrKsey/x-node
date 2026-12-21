@@ -192,7 +192,7 @@ MAKE_INVITE=1
 MAKE_INVITE_SET=0
 UNINSTALL=0
 SKIP_YGG_CONFIG=0
-YGG_VERSION="${YGG_VERSION:-0.5.15}"
+YGG_VERSION="${YGG_VERSION:-0.5.16}"
 YGG_DEB=""
 YGG_CONF=""
 # The peer timeout patch is applied by default. Yggdrasil drops a peer link
@@ -277,7 +277,7 @@ Options:
   --upgrade             replace the binaries and restart; keep the existing
                         configuration, clients and password
   --uninstall           remove the installation (runs uninstall.sh)
-  --ygg-version VER     Yggdrasil version to install (default: 0.5.15)
+  --ygg-version VER     Yggdrasil version to install (default: 0.5.16)
   --ygg-deb PATH        install Yggdrasil from a local .deb instead of GitHub
   --ygg-conf PATH       path to yggdrasil.conf (default: auto-detect)
   --no-ygg-patch        leave the Yggdrasil binary untouched. By default the

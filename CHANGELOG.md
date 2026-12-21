@@ -4,6 +4,13 @@ All notable changes to X-Node are documented here. The format is based on [Keep 
 
 The release workflow publishes the section of the tag as the GitHub release body, so every release has a short human-readable summary of what changed. Keep each bullet on a single line: GitHub turns every newline in a release body into a hard break, so a wrapped bullet would render as a narrow column instead of using the full width.
 
+## [1.7.45] — 2026-12-21
+
+### Changed
+
+- **Yggdrasil 0.5.16 is installed by default.** The installer now downloads 0.5.16, whose routing fixes cover multiple links to one peer, broken path recovery, stale coordinates and peer add/remove races; the peer timeout patch accepts both 0.5.15 and 0.5.16 because the binary signatures are the same, and the backup is refreshed on upgrade so "revert" restores the original of the installed release.
+- **Removing a peer the core does not know is not an error.** Yggdrasil 0.5.16 refuses to remove incoming or temporary links with "peer is not configured"; the supervisor and the dashboard treat that answer as the link already being gone.
+
 ## [1.7.44] — 2026-12-05
 
 ### Changed

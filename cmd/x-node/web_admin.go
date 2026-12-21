@@ -394,7 +394,7 @@ func (w *webServer) handleManualPeers(rw http.ResponseWriter, r *http.Request) {
 			return
 		}
 		list = filtered
-		if err := socket.RemovePeer(uri); err != nil {
+		if err := socket.RemovePeer(uri); err != nil && !peerNotConfigured(err) {
 			w.log.warn("web: manual peer %s removed from the config but not from Yggdrasil: %v", uri, err)
 		}
 	case "replace":
@@ -418,7 +418,7 @@ func (w *webServer) handleManualPeers(rw http.ResponseWriter, r *http.Request) {
 			writeJSON(rw, http.StatusNotFound, errorResponse{Error: "not_found", Message: "This peer is not a manual one"})
 			return
 		}
-		if err := socket.RemovePeer(from); err != nil {
+		if err := socket.RemovePeer(from); err != nil && !peerNotConfigured(err) {
 			w.log.warn("web: could not remove %s: %v", from, err)
 		}
 		if err := socket.AddPeer(to); err != nil {

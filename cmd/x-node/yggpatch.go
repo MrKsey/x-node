@@ -6,7 +6,7 @@ package main
 // after receiving traffic (ironwood/network/peers.go). A phone that is asleep
 // wakes up slower than that, so an exit node that pushes traffic to a sleeping
 // client closes the link before the client can answer. The value is a constant
-// compiled into the binary, and the released Yggdrasil 0.5.15 does not read it
+// compiled into the binary, and the released Yggdrasil 0.5.16 does not read it
 // from the configuration file.
 //
 // The patch replaces the constant with a jump to a small trampoline written
@@ -37,9 +37,10 @@ import (
 )
 
 const (
-	// yggPatchSupported is the only Yggdrasil release whose binary layout is
-	// known. A different version is reported and left alone.
-	yggPatchSupported = "0.5.15"
+	// yggPatchSupported lists the Yggdrasil releases whose binary layout is
+	// known. A different version is reported and left alone. The signatures
+	// below are byte for byte identical in 0.5.15 and 0.5.16.
+	yggPatchSupported = "0.5.15, 0.5.16"
 	// yggPatchDefault is what the installer and the web interface start with.
 	// Half an hour covers the deepest Doze window of a real phone: a client that
 	// slept through its alarm slots must find its link alive when it wakes.
@@ -287,6 +288,18 @@ func yggPatchCaveOffset(raw []byte, prog *elf.Prog) (int, error) {
 	return cave, nil
 }
 
+// yggPatchSupports reports whether the layout of this Yggdrasil release is
+// known. The patch signatures of 0.5.15 and 0.5.16 are the same, so a node
+// whose Yggdrasil package was not upgraded yet keeps its patch state.
+func yggPatchSupports(version string) bool {
+	for _, known := range strings.Split(yggPatchSupported, ",") {
+		if strings.TrimSpace(known) == version {
+			return true
+		}
+	}
+	return false
+}
+
 // yggPatchInspect reports the state of a binary without changing it.
 func yggPatchInspect(bin string) yggPatchInfo {
 	info := yggPatchInfo{Path: bin}
@@ -345,7 +358,7 @@ func yggPatchInspect(bin string) yggPatchInfo {
 			}
 		}
 	}
-	if version != yggPatchSupported {
+	if !yggPatchSupports(version) {
 		info.Reason = fmt.Sprintf("this is yggdrasil %s; the patch is written for %s", version, yggPatchSupported)
 		return info
 	}
@@ -398,10 +411,14 @@ func yggPatchWriteFile(bin string, raw []byte) error {
 	return writeFileAs(bin, raw, info.Mode().Perm(), "")
 }
 
-// yggPatchKeepOriginal stores the untouched binary once. A second run must not
-// overwrite the copy with an already patched file.
+// yggPatchKeepOriginal stores the untouched binary. It is called only for a
+// binary that is not patched yet, so replacing an older copy is safe and keeps
+// the backup the original of the binary that is about to be patched: after an
+// upgrade from 0.5.15 to 0.5.16 the old backup would otherwise make "revert"
+// put the previous release back. A second apply on an already patched binary
+// does not reach this function.
 func yggPatchKeepOriginal(bin string, raw []byte) error {
-	if info, err := os.Stat(yggPatchBackupPath); err == nil && info.Mode().IsRegular() {
+	if existing, err := os.ReadFile(yggPatchBackupPath); err == nil && bytes.Equal(existing, raw) {
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(yggPatchBackupPath), 0o755); err != nil {

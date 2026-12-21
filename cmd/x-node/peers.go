@@ -587,7 +587,7 @@ func (s *peerSupervisor) reseedLocked(seed []string) {
 		if wanted[uri] {
 			continue
 		}
-		if err := s.node.RemovePeer(uri); err != nil {
+		if err := s.node.RemovePeer(uri); err != nil && !peerNotConfigured(err) {
 			s.log.warn("could not remove %s: %v", uri, err)
 		}
 		delete(s.deadSince, uri)
@@ -639,7 +639,7 @@ func (s *peerSupervisor) replaceLocked(
 		s.startProbeLocked(ctx, settings)
 		return
 	}
-	if err := s.node.RemovePeer(dead); err != nil {
+	if err := s.node.RemovePeer(dead); err != nil && !peerNotConfigured(err) {
 		s.log.warn("could not remove %s: %v", dead, err)
 	}
 	if err := s.node.AddPeer(candidate.URI); err != nil {
@@ -689,7 +689,7 @@ func (s *peerSupervisor) trimLocked(
 		if worst == "" {
 			return
 		}
-		if err := s.node.RemovePeer(worst); err != nil {
+		if err := s.node.RemovePeer(worst); err != nil && !peerNotConfigured(err) {
 			s.log.warn("could not remove %s: %v", worst, err)
 		}
 		s.managed = removeString(s.managed, worst)
@@ -764,7 +764,7 @@ func (s *peerSupervisor) improveLocked(
 		if s.hostInUseLocked(candidate.URI, outbound, settings.Manual) {
 			continue
 		}
-		if err := s.node.RemovePeer(worst); err != nil {
+		if err := s.node.RemovePeer(worst); err != nil && !peerNotConfigured(err) {
 			s.log.warn("could not remove %s: %v", worst, err)
 			return
 		}
@@ -1238,6 +1238,14 @@ func peerHost(uri string) string {
 		return uri
 	}
 	return host
+}
+
+// peerNotConfigured reports whether the core refused a removal because the
+// peer is not configured: an incoming or ephemeral link, or one the core
+// already forgot after a restart. Yggdrasil 0.5.16 answers ErrLinkNotConfigured
+// for those, and the caller's goal (the link is gone) is already reached.
+func peerNotConfigured(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "peer is not configured")
 }
 
 // peerKeyOfURI drops the query string, which Yggdrasil removes from the link

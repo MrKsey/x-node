@@ -53,6 +53,54 @@ func TestSetYggPeerTimeoutInserts(t *testing.T) {
 	}
 }
 
+func TestYggPatchSupportsKnownReleases(t *testing.T) {
+	for _, version := range []string{"0.5.15", "0.5.16"} {
+		if !yggPatchSupports(version) {
+			t.Errorf("yggdrasil %s is not accepted", version)
+		}
+	}
+	for _, version := range []string{"", "0.5.14", "0.6.0", "0.5.150"} {
+		if yggPatchSupports(version) {
+			t.Errorf("yggdrasil %q is accepted", version)
+		}
+	}
+}
+
+// TestYggPatchKeepOriginalReplacesOlderBackup covers the upgrade from one
+// supported release to another: the backup has to become the original of the
+// binary that is about to be patched, otherwise "revert" restores the old one.
+func TestYggPatchKeepOriginalReplacesOlderBackup(t *testing.T) {
+	dir := t.TempDir()
+	yggPatchBackupPath = filepath.Join(dir, "yggdrasil.upstream")
+	t.Cleanup(func() { yggPatchBackupPath = yggPatchBackup })
+
+	old := []byte("original of 0.5.15")
+	if err := os.WriteFile(yggPatchBackupPath, old, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fresh := []byte("original of 0.5.16")
+	if err := yggPatchKeepOriginal("/usr/bin/yggdrasil", fresh); err != nil {
+		t.Fatalf("keep: %v", err)
+	}
+	got, err := os.ReadFile(yggPatchBackupPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, fresh) {
+		t.Fatalf("backup was not refreshed: %q", got)
+	}
+	if err := yggPatchKeepOriginal("/usr/bin/yggdrasil", fresh); err != nil {
+		t.Fatalf("keep again: %v", err)
+	}
+	got, err = os.ReadFile(yggPatchBackupPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, fresh) {
+		t.Fatalf("backup changed: %q", got)
+	}
+}
+
 // yggPatchCaveState reads the marker and the timeout straight from a file, so
 // the test does not depend on the binary being runnable on this machine.
 func yggPatchCaveState(t *testing.T, path string) (patched bool, seconds int) {

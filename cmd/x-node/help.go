@@ -384,7 +384,7 @@ configuration, so turning it back on does not lose the password.`,
 		Details: `Yggdrasil closes a peer link when the peer sends nothing for three
 seconds after receiving traffic. A phone that is asleep wakes up slower than
 that, so an exit node that pushes traffic to a sleeping client loses the link
-before the client can answer. The released Yggdrasil 0.5.15 compiles the value
+before the client can answer. The released Yggdrasil 0.5.16 compiles the value
 in and does not read it from yggdrasil.conf.
 
 "apply" replaces the constant with a jump to a small trampoline in the unused
@@ -394,8 +394,8 @@ with "apt-mark hold" so an upgrade cannot silently drop the patch. The timeout
 is written into yggdrasil.conf as "PeerTimeout" (seconds, 1-3600); Yggdrasil
 ignores the key, X-Node reads it back.
 
-Only yggdrasil 0.5.15 built for amd64, arm64 or arm is patched. Any other
-version or build is reported and left untouched. "revert" puts the original
+Only yggdrasil 0.5.15 and 0.5.16 built for amd64, arm64 or arm is patched. Any
+other version or build is reported and left untouched. "revert" puts the original
 back and releases the hold. Both actions restart yggdrasil unless -no-restart
 is given, which drops every client for a few seconds.
 
