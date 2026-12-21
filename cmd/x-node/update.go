@@ -524,7 +524,7 @@ func cmdUpdateCheck(args []string) error {
 	case info.YggVersion == "":
 		fmt.Printf("Yggdrasil:       not found (this release expects %s)\n", info.YggTarget)
 	case info.YggOutdated && info.YggBlocked != "":
-		fmt.Printf("Yggdrasil:       %s (%s)\n", info.YggVersion, info.YggBlocked)
+		fmt.Printf("Yggdrasil:       %s — %s; the node keeps %s\n", info.YggVersion, info.YggBlocked, info.YggVersion)
 	case info.YggOutdated:
 		fmt.Printf("Yggdrasil:       %s (this release expects %s; run \"sudo x-node update ygg\")\n", info.YggVersion, info.YggTarget)
 	default:

@@ -44,11 +44,75 @@ const yggAutoUpgradeWindow = 10 * time.Minute
 // variable so a test can point it at a temporary file.
 var yggIncompatiblePath = "/var/lib/x-node/ygg-incompatible.json"
 
+// Kinds of a failed pre-flight probe. The record keeps the kind instead of
+// only the raw error, so the dashboard can explain the situation in plain
+// words and the text can change without probing the package again.
+const (
+	yggIncompatibleAVX     = "avx"
+	yggIncompatibleArch    = "arch"
+	yggIncompatibleTimeout = "timeout"
+	yggIncompatibleOther   = "other"
+)
+
 // yggIncompatible is the on-disk record of a failed pre-flight probe.
 type yggIncompatible struct {
 	Version string `json:"version"`
-	Reason  string `json:"reason"`
+	Kind    string `json:"kind,omitempty"`
+	Detail  string `json:"detail,omitempty"`
+	Reason  string `json:"reason,omitempty"`
 	At      string `json:"at,omitempty"`
+}
+
+// yggClassifyProbeError maps the error of a failed probe to a kind. The raw
+// message ("signal: illegal instruction (core dumped)") says nothing to an
+// operator, so the common cases are named and the rest keeps the text.
+func yggClassifyProbeError(err error) (kind, detail string) {
+	text := strings.ToLower(err.Error())
+	switch {
+	case errors.Is(err, context.DeadlineExceeded) || strings.Contains(text, "deadline exceeded"):
+		return yggIncompatibleTimeout, ""
+	case strings.Contains(text, "illegal instruction"):
+		return yggIncompatibleAVX, ""
+	case strings.Contains(text, "exec format error"):
+		return yggIncompatibleArch, ""
+	default:
+		return yggIncompatibleOther, err.Error()
+	}
+}
+
+// yggIncompatibleReason turns a probe failure into a sentence an operator can
+// act on.
+func yggIncompatibleReason(state yggIncompatible) string {
+	version := strings.TrimSpace(state.Version)
+	if version == "" {
+		version = yggUpdateVersion
+	}
+	kind := state.Kind
+	detail := strings.TrimSpace(state.Detail)
+	if kind == "" {
+		// A record written before the kind was stored carries the raw error
+		// (or the old sentence) in Reason/Detail: classify it the same way as
+		// a fresh probe so the explanation improves without a new attempt.
+		if detail == "" {
+			detail = strings.TrimSpace(state.Reason)
+		}
+		if detail != "" {
+			kind, _ = yggClassifyProbeError(errors.New(detail))
+		}
+	}
+	switch kind {
+	case yggIncompatibleAVX:
+		return fmt.Sprintf("The official Yggdrasil %s package needs AVX instructions that this server's CPU does not have (common on virtual servers with the qemu64 CPU model), so it cannot start here", version)
+	case yggIncompatibleArch:
+		return fmt.Sprintf("The Yggdrasil %s package was built for a different CPU architecture and cannot run on this server", version)
+	case yggIncompatibleTimeout:
+		return fmt.Sprintf("The Yggdrasil %s binary did not respond when started on this server", version)
+	default:
+		if detail == "" {
+			return fmt.Sprintf("The official Yggdrasil %s package cannot start on this server", version)
+		}
+		return fmt.Sprintf("The official Yggdrasil %s package cannot start on this server: %s", version, detail)
+	}
 }
 
 // yggReadIncompatible returns why the official package of target cannot run on
@@ -63,14 +127,15 @@ func yggReadIncompatible(target string) string {
 	if json.Unmarshal(raw, &state) != nil || state.Version != target {
 		return ""
 	}
-	return strings.TrimSpace(state.Reason)
+	return yggIncompatibleReason(state)
 }
 
 // yggRecordIncompatible stores the pre-flight failure for the dashboard.
-func yggRecordIncompatible(version, reason string) {
+func yggRecordIncompatible(version, kind, detail string) {
 	raw, err := json.Marshal(yggIncompatible{
 		Version: version,
-		Reason:  reason,
+		Kind:    kind,
+		Detail:  detail,
 		At:      time.Now().UTC().Format(time.RFC3339),
 	})
 	if err != nil {
@@ -185,6 +250,11 @@ func yggProbeDeb(ctx context.Context, deb string) (string, error) {
 	defer cancel()
 	out, err = exec.CommandContext(runCtx, filepath.Join(dir, "usr", "bin", "yggdrasil"), "-version").Output()
 	if err != nil {
+		// A killed process reports "signal: killed"; the caller needs to know
+		// that the binary hung instead of crashing.
+		if runCtx.Err() == context.DeadlineExceeded {
+			return "", context.DeadlineExceeded
+		}
 		return "", err
 	}
 	_, version := parseYggVersion(out)
@@ -271,9 +341,10 @@ func upgradeYggdrasil(ctx context.Context, logf func(string, ...any), restart bo
 	logf("Checking whether Yggdrasil %s runs on this CPU", yggUpdateVersion)
 	probed, probeErr := yggProbeDeb(ctx, deb)
 	if probeErr != nil {
-		reason := fmt.Sprintf("the official Yggdrasil %s build cannot run on this CPU: %v", yggUpdateVersion, probeErr)
-		yggRecordIncompatible(yggUpdateVersion, reason)
-		return result, errors.New(reason + "; keeping Yggdrasil " + before.Version)
+		kind, detail := yggClassifyProbeError(probeErr)
+		yggRecordIncompatible(yggUpdateVersion, kind, detail)
+		reason := yggIncompatibleReason(yggIncompatible{Version: yggUpdateVersion, Kind: kind, Detail: detail})
+		return result, fmt.Errorf("%s; keeping Yggdrasil %s", reason, before.Version)
 	}
 	if probed != yggUpdateVersion {
 		return result, fmt.Errorf("the downloaded Yggdrasil package reports %s, expected %s", fallback(probed, "nothing"), yggUpdateVersion)
@@ -427,7 +498,7 @@ func syncInstalledYggdrasil(web *webServer, log *logger) {
 			log.info("yggdrasil upgraded: %s", out)
 			return
 		}
-		if strings.Contains(err.Error(), "cannot run on this CPU") {
+		if yggReadIncompatible(yggUpdateVersion) != "" {
 			// The helper recorded the reason for the Update card; the node
 			// keeps the working release and there is nothing to report red.
 			log.warn("yggdrasil %s is not upgraded: %v", yggUpdateVersion, err)

@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -80,9 +82,10 @@ func TestYggIncompatibleStateRoundTrip(t *testing.T) {
 	if got := yggReadIncompatible(yggUpdateVersion); got != "" {
 		t.Fatalf("a missing record returned %q", got)
 	}
-	yggRecordIncompatible(yggUpdateVersion, "illegal instruction")
-	if got := yggReadIncompatible(yggUpdateVersion); got != "illegal instruction" {
-		t.Fatalf("recorded reason = %q", got)
+	yggRecordIncompatible(yggUpdateVersion, yggIncompatibleAVX, "")
+	got := yggReadIncompatible(yggUpdateVersion)
+	if !strings.Contains(got, "AVX") || strings.Contains(got, "illegal instruction") {
+		t.Fatalf("recorded reason = %q, want a plain AVX explanation", got)
 	}
 	// A record for another release is stale: the next release is probed again.
 	if got := yggReadIncompatible("0.5.17"); got != "" {
@@ -91,6 +94,42 @@ func TestYggIncompatibleStateRoundTrip(t *testing.T) {
 	yggClearIncompatible()
 	if got := yggReadIncompatible(yggUpdateVersion); got != "" {
 		t.Fatalf("the record survived clear: %q", got)
+	}
+}
+
+// TestYggIncompatibleReason replaces the raw crash text with a sentence an
+// operator can act on, including for records written before the kind existed.
+func TestYggIncompatibleReason(t *testing.T) {
+	avx := yggIncompatibleReason(yggIncompatible{Version: "0.5.16", Kind: yggIncompatibleAVX})
+	if !strings.Contains(avx, "AVX") || !strings.Contains(avx, "0.5.16") {
+		t.Fatalf("avx reason = %q", avx)
+	}
+	legacy := yggIncompatibleReason(yggIncompatible{
+		Version: "0.5.16",
+		Reason:  "the official Yggdrasil 0.5.16 build cannot run on this CPU: signal: illegal instruction (core dumped)",
+	})
+	if !strings.Contains(legacy, "AVX") || strings.Contains(legacy, "signal:") {
+		t.Fatalf("legacy reason = %q, want the AVX explanation", legacy)
+	}
+	arch := yggIncompatibleReason(yggIncompatible{Version: "0.5.16", Kind: yggIncompatibleArch})
+	if !strings.Contains(arch, "architecture") {
+		t.Fatalf("arch reason = %q", arch)
+	}
+	timeout := yggIncompatibleReason(yggIncompatible{Version: "0.5.16", Kind: yggIncompatibleTimeout})
+	if !strings.Contains(timeout, "did not respond") {
+		t.Fatalf("timeout reason = %q", timeout)
+	}
+	other := yggIncompatibleReason(yggIncompatible{Version: "0.5.16", Kind: yggIncompatibleOther, Detail: "boom"})
+	if !strings.Contains(other, "boom") {
+		t.Fatalf("other reason = %q", other)
+	}
+	kind, detail := yggClassifyProbeError(errors.New("signal: illegal instruction (core dumped)"))
+	if kind != yggIncompatibleAVX || detail != "" {
+		t.Fatalf("classify = %q, %q", kind, detail)
+	}
+	kind, _ = yggClassifyProbeError(context.DeadlineExceeded)
+	if kind != yggIncompatibleTimeout {
+		t.Fatalf("classify timeout = %q", kind)
 	}
 }
 
@@ -166,13 +205,16 @@ func TestWebUpdateReportsBlockedYggdrasil(t *testing.T) {
 	}
 	// Without a working yggdrasil on the test machine there is nothing to
 	// report as outdated, so the record alone must not surface.
-	yggRecordIncompatible(yggUpdateVersion, "illegal instruction")
+	yggRecordIncompatible(yggUpdateVersion, yggIncompatibleAVX, "")
 	code, payload := doJSON(t, client, http.MethodGet, ts.URL+"/test/web/api/update", nil, false)
 	if code != http.StatusOK {
 		t.Fatalf("GET update = %d %v", code, payload)
 	}
-	if payload["yggOutdated"] == true && payload["yggBlocked"] != "illegal instruction" {
-		t.Fatalf("yggBlocked = %v, want the recorded reason", payload["yggBlocked"])
+	if payload["yggOutdated"] == true {
+		blocked, _ := payload["yggBlocked"].(string)
+		if !strings.Contains(blocked, "AVX") {
+			t.Fatalf("yggBlocked = %q, want the plain AVX explanation", blocked)
+		}
 	}
 }
 

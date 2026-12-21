@@ -4,6 +4,12 @@ All notable changes to X-Node are documented here. The format is based on [Keep 
 
 The release workflow publishes the section of the tag as the GitHub release body, so every release has a short human-readable summary of what changed. Keep each bullet on a single line: GitHub turns every newline in a release body into a hard break, so a wrapped bullet would render as a narrow column instead of using the full width.
 
+## [1.7.48] — 2026-12-21
+
+### Changed
+
+- **The Update card explains an incompatible Yggdrasil package in plain words.** Instead of the raw crash text "signal: illegal instruction (core dumped)", the card now says that the official Yggdrasil 0.5.16 package needs AVX instructions the server's CPU does not have (common on virtual servers with the qemu64 model) and that the node keeps the working Yggdrasil release; `x-node update check` prints the same sentence. The reason is stored as a kind, so an existing record from 1.7.47 is translated without probing the package again, and a package that was built for another architecture or did not start in time gets its own explanation.
+
 ## [1.7.47] — 2026-12-21
 
 ### Fixed
