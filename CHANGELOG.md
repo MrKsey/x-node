@@ -4,6 +4,13 @@ All notable changes to X-Node are documented here. The format is based on [Keep 
 
 The release workflow publishes the section of the tag as the GitHub release body, so every release has a short human-readable summary of what changed. Keep each bullet on a single line: GitHub turns every newline in a release body into a hard break, so a wrapped bullet would render as a narrow column instead of using the full width.
 
+## [1.7.47] — 2026-12-21
+
+### Fixed
+
+- **An update no longer installs a Yggdrasil package that cannot run on the server's CPU.** The official 0.5.16 amd64 build contains AVX instructions that old virtual CPUs (for example the QEMU qemu64 model) do not have: the binary dies with SIGILL, and the package postinst had already truncated yggdrasil.conf, leaving the node without Yggdrasil; the updater and install.sh now run the binary from the package in a temporary directory first and keep the working release when the probe fails, and a failed dpkg step restores the configuration read before it.
+- **The Update card explains a Yggdrasil package that cannot run here** instead of offering an upgrade that would fail, and `x-node update check` prints the same reason; the start-up sync does not retry a release already probed as incompatible until the expected Yggdrasil version changes.
+
 ## [1.7.46] — 2026-12-21
 
 ### Fixed

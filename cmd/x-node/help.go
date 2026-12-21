@@ -305,7 +305,12 @@ installs that Yggdrasil Debian package when the node runs an older one (the
 same package install.sh installs) and re-applies the peer timeout patch when the
 node was patched before. "update ygg" does only that Yggdrasil step, for a node
 whose X-Node is already the latest release but whose Yggdrasil package is still
-old. The web interface uses the same code through the root helper, so an
+old. Before dpkg replaces the package, the downloaded binary is probed in a
+temporary directory: the official 0.5.16 amd64 build needs AVX instructions
+that some virtual CPUs lack, and its package postinst would truncate
+yggdrasil.conf before the binary fails. When the probe fails, the working
+Yggdrasil stays installed and the dashboard explains why the upgrade is not
+offered. The web interface uses the same code through the root helper, so an
 operator can upgrade from the dashboard without a shell; the daemon also runs
 the Yggdrasil step once right after an upgrade that replaced only the X-Node
 binaries.

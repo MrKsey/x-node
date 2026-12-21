@@ -37,6 +37,58 @@ const yggUpdateVersion = "0.5.16"
 // is not an upgrade.
 const yggAutoUpgradeWindow = 10 * time.Minute
 
+// yggIncompatiblePath remembers that the official Yggdrasil package of
+// yggUpdateVersion cannot run on this CPU. The pre-flight probe writes it, so
+// the dashboard explains the situation instead of offering an upgrade that
+// would fail, and the start-up sync does not retry it on every start. It is a
+// variable so a test can point it at a temporary file.
+var yggIncompatiblePath = "/var/lib/x-node/ygg-incompatible.json"
+
+// yggIncompatible is the on-disk record of a failed pre-flight probe.
+type yggIncompatible struct {
+	Version string `json:"version"`
+	Reason  string `json:"reason"`
+	At      string `json:"at,omitempty"`
+}
+
+// yggReadIncompatible returns why the official package of target cannot run on
+// this CPU, or an empty string when there is no matching record. A record of
+// another release is stale: the next Yggdrasil version is probed again.
+func yggReadIncompatible(target string) string {
+	raw, err := os.ReadFile(yggIncompatiblePath)
+	if err != nil {
+		return ""
+	}
+	var state yggIncompatible
+	if json.Unmarshal(raw, &state) != nil || state.Version != target {
+		return ""
+	}
+	return strings.TrimSpace(state.Reason)
+}
+
+// yggRecordIncompatible stores the pre-flight failure for the dashboard.
+func yggRecordIncompatible(version, reason string) {
+	raw, err := json.Marshal(yggIncompatible{
+		Version: version,
+		Reason:  reason,
+		At:      time.Now().UTC().Format(time.RFC3339),
+	})
+	if err != nil {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(yggIncompatiblePath), 0o755); err != nil {
+		return
+	}
+	// The daemon runs as the service user while the helper runs as root, so
+	// the record has to be world-readable inside the private state directory.
+	_ = writeFileAs(yggIncompatiblePath, raw, 0o644, "")
+}
+
+// yggClearIncompatible drops an old pre-flight failure after a successful run.
+func yggClearIncompatible() {
+	_ = os.Remove(yggIncompatiblePath)
+}
+
 // yggUpgradeResult is what "x-node update ygg" and the helper action report.
 type yggUpgradeResult struct {
 	From    string `json:"from"`
@@ -97,11 +149,60 @@ func yggUpgradeNeeded() (installed string, needed bool) {
 }
 
 // yggUpdateState describes the Yggdrasil package next to this X-Node build:
-// what is installed, what the build expects and whether the installed one is
-// older. The web card and the update check show it.
-func yggUpdateState() (installed, target string, outdated bool) {
+// what is installed, what the build expects, whether the installed one is
+// older and, when the official package was already probed and failed, why it
+// cannot run here. The web card and the update check show it.
+func yggUpdateState() (installed, target string, outdated bool, blocked string) {
 	installed, outdated = yggUpgradeNeeded()
-	return installed, yggUpdateVersion, outdated
+	target = yggUpdateVersion
+	if outdated {
+		blocked = yggReadIncompatible(target)
+	}
+	return installed, target, outdated, blocked
+}
+
+// yggProbeDeb runs the yggdrasil binary from the package in a temporary
+// directory, without installing anything. A package whose binary dies on this
+// CPU is rejected before dpkg can replace the working one: the postinst of the
+// official package truncates yggdrasil.conf before running the binary, so an
+// incompatible build would leave the node without a configuration and without
+// a service.
+func yggProbeDeb(ctx context.Context, deb string) (string, error) {
+	dir, err := os.MkdirTemp("", "x-node-ygg-probe-*")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	out, err := exec.CommandContext(ctx, "dpkg-deb", "-x", deb, dir).CombinedOutput()
+	if err != nil {
+		message := strings.TrimSpace(string(out))
+		if message == "" {
+			message = err.Error()
+		}
+		return "", fmt.Errorf("dpkg-deb -x: %s", message)
+	}
+	runCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	out, err = exec.CommandContext(runCtx, filepath.Join(dir, "usr", "bin", "yggdrasil"), "-version").Output()
+	if err != nil {
+		return "", err
+	}
+	_, version := parseYggVersion(out)
+	if version == "" {
+		return "", errors.New("the package binary did not report its version")
+	}
+	return version, nil
+}
+
+// restoreYggConfig puts the configuration back after a package install that
+// did not end with a working Yggdrasil. The postinst truncates the file before
+// running "yggdrasil -useconf -normaliseconf", so a failure there leaves it
+// empty; the backup read before dpkg is the only copy that still has the key.
+func restoreYggConfig(path string, raw []byte, readErr error) {
+	if readErr != nil || len(raw) == 0 {
+		return
+	}
+	_ = writeFileAs(path, raw, 0o640, "yggdrasil")
 }
 
 // yggInstallDeb installs a downloaded Debian package the way install.sh does:
@@ -167,12 +268,29 @@ func upgradeYggdrasil(ctx context.Context, logf func(string, ...any), restart bo
 		return result, err
 	}
 	defer os.Remove(deb)
+	logf("Checking whether Yggdrasil %s runs on this CPU", yggUpdateVersion)
+	probed, probeErr := yggProbeDeb(ctx, deb)
+	if probeErr != nil {
+		reason := fmt.Sprintf("the official Yggdrasil %s build cannot run on this CPU: %v", yggUpdateVersion, probeErr)
+		yggRecordIncompatible(yggUpdateVersion, reason)
+		return result, errors.New(reason + "; keeping Yggdrasil " + before.Version)
+	}
+	if probed != yggUpdateVersion {
+		return result, fmt.Errorf("the downloaded Yggdrasil package reports %s, expected %s", fallback(probed, "nothing"), yggUpdateVersion)
+	}
+	yggClearIncompatible()
+	cfgPath := yggConfigPath()
+	cfgBefore, cfgErr := os.ReadFile(cfgPath)
 	logf("Installing Yggdrasil %s", yggUpdateVersion)
 	if err := yggInstallDeb(ctx, deb); err != nil {
+		restoreYggConfig(cfgPath, cfgBefore, cfgErr)
 		return result, err
 	}
 	after := yggPatchInspect(bin)
 	if after.Version != yggUpdateVersion {
+		// The postinst may have truncated the configuration before its own
+		// normalise step failed; put the content read before dpkg back.
+		restoreYggConfig(cfgPath, cfgBefore, cfgErr)
 		return result, fmt.Errorf("the installed Yggdrasil reports %s, expected %s", fallback(after.Version, "nothing"), yggUpdateVersion)
 	}
 	result.To = after.Version
@@ -270,6 +388,12 @@ func syncInstalledYggdrasil(web *webServer, log *logger) {
 	if !needed {
 		return
 	}
+	if blocked := yggReadIncompatible(yggUpdateVersion); blocked != "" {
+		// The official package was already probed on this CPU: do not
+		// download and fail it again on every start.
+		log.info("yggdrasil %s stays on %s: %s", yggUpdateVersion, installed, blocked)
+		return
+	}
 	if web != nil {
 		web.updateMu.Lock()
 		if web.yggRunning || web.updateRunning {
@@ -301,6 +425,12 @@ func syncInstalledYggdrasil(web *webServer, log *logger) {
 		out, err := runHelper(helperRequest{Action: "ygg-upgrade"})
 		if err == nil {
 			log.info("yggdrasil upgraded: %s", out)
+			return
+		}
+		if strings.Contains(err.Error(), "cannot run on this CPU") {
+			// The helper recorded the reason for the Update card; the node
+			// keeps the working release and there is nothing to report red.
+			log.warn("yggdrasil %s is not upgraded: %v", yggUpdateVersion, err)
 			return
 		}
 		lastErr = err

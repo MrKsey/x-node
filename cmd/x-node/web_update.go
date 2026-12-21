@@ -67,7 +67,7 @@ func (w *webServer) handleUpdateGet(rw http.ResponseWriter, r *http.Request) {
 	w.updateMu.Unlock()
 	// The Yggdrasil state is local and changes right after the upgrade, so it
 	// is read fresh on every request instead of riding the cached GitHub answer.
-	info.YggVersion, info.YggTarget, info.YggOutdated = yggUpdateState()
+	info.YggVersion, info.YggTarget, info.YggOutdated, info.YggBlocked = yggUpdateState()
 	writeJSON(rw, http.StatusOK, info)
 }
 
@@ -84,13 +84,17 @@ func (w *webServer) handleUpdateYggPost(rw http.ResponseWriter, r *http.Request)
 		})
 		return
 	}
-	installed, target, outdated := yggUpdateState()
+	installed, target, outdated, blocked := yggUpdateState()
 	if !outdated {
 		message := "Yggdrasil is already up to date"
 		if installed != "" {
 			message = "Yggdrasil " + installed + " is already the expected release"
 		}
 		writeJSON(rw, http.StatusBadRequest, errorResponse{Error: "already_latest", Message: message})
+		return
+	}
+	if blocked != "" {
+		writeJSON(rw, http.StatusConflict, errorResponse{Error: "ygg_unsupported", Message: blocked})
 		return
 	}
 	w.updateMu.Lock()

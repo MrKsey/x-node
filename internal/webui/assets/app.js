@@ -921,6 +921,10 @@ function updateCardHtml(status) {
   const running = Boolean(update.running);
   const yggRunning = Boolean(update.yggRunning);
   const yggOutdated = Boolean(update.yggOutdated);
+  // The official package of the expected Yggdrasil release was probed and
+  // cannot run on this CPU: the row still shows the versions, but the card
+  // explains why the upgrade is not offered.
+  const yggBlocked = Boolean(update.yggBlocked);
   const checkFailed = Boolean(update.error && !update.latest);
   const latest = update.latest || "—";
   let statePill;
@@ -930,7 +934,7 @@ function updateCardHtml(status) {
     statePill = '<span class="spinner"></span>upgrading Yggdrasil…';
   } else if (update.available) {
     statePill = '<span class="pill warn">update available</span>';
-  } else if (yggOutdated) {
+  } else if (yggOutdated && !yggBlocked) {
     statePill = '<span class="pill warn">Yggdrasil update available</span>';
   } else if (checkFailed) {
     statePill = '<span class="pill bad">check failed</span>';
@@ -939,7 +943,7 @@ function updateCardHtml(status) {
   }
   const busy = running || yggRunning;
   const canUpgrade = update.available && update.canUpgrade && update.helper && !busy;
-  const canUpgradeYgg = yggOutdated && update.helper && !busy;
+  const canUpgradeYgg = yggOutdated && !yggBlocked && update.helper && !busy;
   // The Yggdrasil row is shown only when the release check knows the expected
   // version: a daemon of an older release does not report it at all.
   const yggRow = update.yggTarget
@@ -952,6 +956,8 @@ function updateCardHtml(status) {
     hint = "The latest release has no archive for this platform. Update from the release page on GitHub.";
   } else if (!update.helper) {
     hint = "The root helper is not installed, so the dashboard cannot install the release. Run \"sudo x-node update upgrade\" on the server.";
+  } else if (yggOutdated && yggBlocked && !update.available) {
+    hint = update.yggBlocked + ". The node keeps Yggdrasil " + (update.yggVersion || "as installed") + ".";
   } else if (yggOutdated && !update.available) {
     hint = "This X-Node release is built for Yggdrasil " + update.yggTarget + ". The button installs that package, re-applies the peer timeout patch and restarts yggdrasil.";
   }

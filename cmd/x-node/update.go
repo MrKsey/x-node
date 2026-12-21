@@ -71,6 +71,7 @@ type updateInfo struct {
 	YggVersion  string `json:"yggVersion,omitempty"`
 	YggTarget   string `json:"yggTarget,omitempty"`
 	YggOutdated bool   `json:"yggOutdated,omitempty"`
+	YggBlocked  string `json:"yggBlocked,omitempty"`
 	YggRunning  bool   `json:"yggRunning,omitempty"`
 	YggError    string `json:"yggError,omitempty"`
 
@@ -119,7 +120,7 @@ func checkForUpdate(ctx context.Context, current string) (*updateInfo, error) {
 		URL:       release.HTMLURL,
 		Notes:     strings.TrimSpace(release.Body),
 	}
-	info.YggVersion, info.YggTarget, info.YggOutdated = yggUpdateState()
+	info.YggVersion, info.YggTarget, info.YggOutdated, info.YggBlocked = yggUpdateState()
 	if !release.PublishedAt.IsZero() {
 		info.PublishedAt = release.PublishedAt.Format(time.RFC3339)
 	}
@@ -522,6 +523,8 @@ func cmdUpdateCheck(args []string) error {
 	switch {
 	case info.YggVersion == "":
 		fmt.Printf("Yggdrasil:       not found (this release expects %s)\n", info.YggTarget)
+	case info.YggOutdated && info.YggBlocked != "":
+		fmt.Printf("Yggdrasil:       %s (%s)\n", info.YggVersion, info.YggBlocked)
 	case info.YggOutdated:
 		fmt.Printf("Yggdrasil:       %s (this release expects %s; run \"sudo x-node update ygg\")\n", info.YggVersion, info.YggTarget)
 	default:

@@ -220,16 +220,23 @@ func yggBuildVersion(bin string) (name, version string, err error) {
 	if err != nil {
 		return "", "", err
 	}
+	name, version = parseYggVersion(out)
+	return name, version, nil
+}
+
+// parseYggVersion reads the "Build name" and "Build version" lines of
+// "yggdrasil -version". The linker stamps them into the binary, so they
+// survive stripping. A logger timestamp may precede the label.
+func parseYggVersion(out []byte) (name, version string) {
 	for _, line := range strings.Split(string(out), "\n") {
 		line = strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(line, "Build name:"):
-			name = strings.TrimSpace(strings.TrimPrefix(line, "Build name:"))
-		case strings.HasPrefix(line, "Build version:"):
-			version = strings.TrimSpace(strings.TrimPrefix(line, "Build version:"))
+		if index := strings.Index(line, "Build name:"); index >= 0 {
+			name = strings.TrimSpace(line[index+len("Build name:"):])
+		} else if index := strings.Index(line, "Build version:"); index >= 0 {
+			version = strings.TrimSpace(line[index+len("Build version:"):])
 		}
 	}
-	return name, version, nil
+	return name, version
 }
 
 // yggPatchExecSegment returns the loadable segment that is executed.

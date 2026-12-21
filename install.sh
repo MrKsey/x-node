@@ -1117,9 +1117,29 @@ if [ -z "$current_version" ] || ! dpkg --compare-versions "$current_version" ge 
         log "Downloading $url"
         curl -fsSL --retry 3 --connect-timeout 15 -o "$deb" "$url"
     fi
-    log "Installing Yggdrasil $YGG_VERSION"
-    if ! dpkg -i "$deb"; then
-        DEBIAN_FRONTEND=noninteractive apt-get -f install -y
+    # The official amd64 package of 0.5.16 is built with AVX instructions,
+    # which some virtual CPUs (for example the QEMU qemu64 model) do not have:
+    # its binary dies with SIGILL, and the package postinst truncates
+    # yggdrasil.conf before it runs the binary. Probe the binary in a temporary
+    # directory first and keep the working release when it cannot run here.
+    probe_dir="$(mktemp -d)"
+    probe_ok=0
+    if dpkg-deb -x "$deb" "$probe_dir" 2>/dev/null \
+            && "$probe_dir/usr/bin/yggdrasil" -version >/dev/null 2>&1; then
+        probe_ok=1
+    fi
+    rm -rf "$probe_dir"
+    if [ "$probe_ok" -eq 1 ]; then
+        log "Installing Yggdrasil $YGG_VERSION"
+        if ! dpkg -i "$deb"; then
+            DEBIAN_FRONTEND=noninteractive apt-get -f install -y
+        fi
+    elif [ -n "$current_version" ]; then
+        warn "Yggdrasil $YGG_VERSION cannot run on this CPU (the official binary uses instructions this machine lacks); keeping $current_version."
+    else
+        rm -f "$deb"
+        trap - EXIT
+        die "Yggdrasil $YGG_VERSION cannot run on this CPU (the official binary uses instructions this machine lacks); pass --ygg-version 0.5.15 to install the previous release."
     fi
     rm -f "$deb"
     trap - EXIT

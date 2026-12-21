@@ -427,7 +427,7 @@ x-node update check
 sudo x-node update upgrade
 ```
 
-The dashboard has an **Update** card with an **Upgrade to …** button: it downloads the release archive, verifies the checksum and restarts the service. The card also shows the installed Yggdrasil version next to the one the release expects; when X-Node is already the latest release but Yggdrasil is still the old package, the card offers **Upgrade Yggdrasil to …** (the same step is `sudo x-node update ygg`).
+The dashboard has an **Update** card with an **Upgrade to …** button: it downloads the release archive, verifies the checksum and restarts the service. The card also shows the installed Yggdrasil version next to the one the release expects; when X-Node is already the latest release but Yggdrasil is still the old package, the card offers **Upgrade Yggdrasil to …** (the same step is `sudo x-node update ygg`). Before installing Yggdrasil, the updater runs the new binary from the package in a temporary directory: the official 0.5.16 amd64 build needs AVX instructions that some virtual CPUs lack, and when the probe fails the node keeps its working Yggdrasil and the card explains why.
 
 Removal runs as a single command, just like the installation:
 
